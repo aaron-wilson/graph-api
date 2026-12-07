@@ -397,3 +397,27 @@ it("fails a selected provider clearly instead of answering from a mock", async (
     expect(ideas.text).not.toContain(key);
   }
 });
+
+it("names the application to every vendor and adds an optional contact", async () => {
+  const agents: (string | null)[] = [];
+  const fetcher = vi.fn(async (_url: string, init?: RequestInit) => {
+    agents.push(new Headers(init?.headers).get("user-agent"));
+    expect(new Headers(init?.headers).get("content-type")).toMatch(/^application\/x-www-form/);
+    return json({ elements: [] });
+  }) as typeof fetch;
+  await createProviders(parseEnv({ PROVIDER_PLACES: "overpass" }), fetcher).places.find("Lisbon");
+  await createProviders(
+    parseEnv({ PROVIDER_PLACES: "overpass", PROVIDER_CONTACT: "https://example.org/wander" }),
+    fetcher
+  ).places.find("Lisbon");
+  expect(agents).toEqual(["wander/1.0", "wander/1.0 (+https://example.org/wander)"]);
+  for (const contact of ["ops@example.org", "https://example.org"])
+    expect(parseEnv({ PROVIDER_CONTACT: contact }).providerContact).toBe(contact);
+  for (const contact of [
+    "http://example.org",
+    "https://user:pw@example.org",
+    "a b@c.d",
+    "x(y)@z.io",
+  ])
+    expect(() => parseEnv({ PROVIDER_CONTACT: contact })).toThrow("PROVIDER_CONTACT");
+});

@@ -4,6 +4,13 @@ import { ProviderError } from "./port.js";
 export interface HttpTransport {
   fetch: typeof fetch;
   timeoutMs: number;
+  /** Sent on every vendor request. Public OSM services reject generic client agents. */
+  userAgent?: string;
+}
+export const defaultUserAgent = "wander/1.0";
+/** Names this application to vendors, with an optional operator contact as their policies ask. */
+export function providerUserAgent(contact?: string) {
+  return contact ? `${defaultUserAgent} (+${contact})` : defaultUserAgent;
 }
 function classify(error: unknown, signal?: AbortSignal): ProviderError {
   if (signal?.aborted) return new ProviderError("cancelled");
@@ -56,7 +63,9 @@ export async function getJson<T extends z.ZodTypeAny>(
     const timeout = AbortSignal.timeout(transport.timeoutMs);
     const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
     try {
-      const response = await transport.fetch(url, { ...init, signal: combined });
+      const headers = new Headers(init.headers);
+      headers.set("user-agent", transport.userAgent ?? defaultUserAgent);
+      const response = await transport.fetch(url, { ...init, headers, signal: combined });
       if (!response.ok) {
         if (response.status === 429 || response.status >= 500) {
           if (attempt < 2) {

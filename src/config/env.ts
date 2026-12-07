@@ -58,6 +58,19 @@ const schema = z.object({
   ANTHROPIC_API_KEY: z.string().min(1).optional(),
   ANTHROPIC_MODEL: modelName.optional(),
   ANTHROPIC_BASE_URL: vendorUrl.optional(),
+  PROVIDER_CONTACT: z
+    .string()
+    .max(200)
+    .refine((value) => {
+      if (/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(value)) return true;
+      try {
+        const url = new URL(value);
+        return url.protocol === "https:" && !url.username && !url.password && !/[\s()]/.test(value);
+      } catch {
+        return false;
+      }
+    }, "must be an HTTPS URL or an email address")
+    .optional(),
   PROVIDER_TIMEOUT_MS: z.coerce.number().int().min(100).max(30000).default(5000),
   PROVIDER_STREAM_DEADLINE_MS: z.coerce.number().int().min(1000).max(300000).default(60000),
   REST_URL: plainUrl.default("http://127.0.0.1:3000"),
@@ -118,6 +131,7 @@ export function parseEnv(input: Record<string, string | undefined>) {
     anthropicApiKey: result.data.ANTHROPIC_API_KEY,
     anthropicModel: result.data.ANTHROPIC_MODEL,
     anthropicBaseUrl: result.data.ANTHROPIC_BASE_URL,
+    providerContact: result.data.PROVIDER_CONTACT,
     providerTimeoutMs: result.data.PROVIDER_TIMEOUT_MS,
     providerStreamDeadlineMs: result.data.PROVIDER_STREAM_DEADLINE_MS,
     restUrl: result.data.REST_URL,

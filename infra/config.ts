@@ -15,6 +15,8 @@ const schema = z.object({
   API_PLACES_PROVIDER: selector(["mock", "overpass"]),
   API_EVENTS_PROVIDER: selector(["mock", "ticketmaster"]),
   API_LLM_PROVIDER: selector(["mock", "openai", "anthropic"]),
+  /** Optional operator contact for the vendor User-Agent; graph validates its shape. */
+  API_PROVIDER_CONTACT: z.preprocess(blankAsUnset, z.string().max(200).optional()),
   API_LLM_MODEL: z.preprocess(
     blankAsUnset,
     z

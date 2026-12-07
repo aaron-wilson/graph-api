@@ -4,6 +4,7 @@ import { createOpenAiLlm } from "./openai.js";
 import { createOverpassPlaces } from "./overpass.js";
 import { createTicketmasterEvents } from "./ticketmaster.js";
 import { createWttrWeather } from "./wttr.js";
+import { providerUserAgent } from "./http.js";
 import { mockProviders } from "./mock.js";
 import type { PlanningProviders } from "./port.js";
 
@@ -11,7 +12,11 @@ export function createProviders(
   config: ReturnType<typeof parseEnv>,
   transportFetch: typeof fetch = fetch
 ): PlanningProviders {
-  const transport = { fetch: transportFetch, timeoutMs: config.providerTimeoutMs };
+  const transport = {
+    fetch: transportFetch,
+    timeoutMs: config.providerTimeoutMs,
+    userAgent: providerUserAgent(config.providerContact),
+  };
   return {
     weather:
       config.providerWeather === "wttr"
