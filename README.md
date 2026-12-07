@@ -87,7 +87,7 @@ pnpm codegen:check
 pnpm build
 ```
 
-Integration checks require the sibling REST checkout and Bun. `infra:typecheck`, `infra:test` and `infra:synth` use the shared platform CDK toolchain.
+Integration checks require the sibling REST checkout and Bun. `infra:typecheck`, `infra:test` and `infra:synth` use the shared platform CDK toolchain from the sibling hub checkout, found by its package name or set with `WANDER_HUB`.
 
 ---
 

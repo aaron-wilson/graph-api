@@ -1,16 +1,5 @@
-import { fileURLToPath } from "node:url";
-const dependency = (name: string) =>
-  fileURLToPath(
-    new URL(`../../graph-rest-react-stack/platform-cdk/node_modules/${name}`, import.meta.url)
-  );
+// infra/toolchain.mjs links infra/node_modules to the hub's pinned CDK toolchain first.
 export default {
   envDir: false,
-  resolve: {
-    alias: [
-      { find: /^aws-cdk-lib$/, replacement: dependency("aws-cdk-lib/index.js") },
-      { find: "constructs", replacement: dependency("constructs/lib/index.js") },
-      { find: "vitest", replacement: dependency("vitest/dist/index.js") },
-    ],
-  },
   test: { include: ["infra/**/*.test.ts"] },
 };

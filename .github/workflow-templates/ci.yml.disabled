@@ -23,7 +23,7 @@ jobs:
         with:
           repository: ${{ env.HUB_REPO }}
           ref: ${{ env.HUB_REF }}
-          path: graph-rest-react-stack
+          path: wander
           persist-credentials: false
       - uses: actions/checkout@v6
         with:
@@ -55,7 +55,7 @@ jobs:
           version: "10.15.0"
       - name: Install pinned hub and graph dependencies
         run: |
-          pnpm --dir graph-rest-react-stack/platform-cdk install --frozen-lockfile
+          pnpm --dir wander/platform-cdk install --frozen-lockfile
           pnpm --dir graph-api install --frozen-lockfile
           (cd rest-api && bun install --frozen-lockfile)
       - uses: pnpm/action-setup@v4
@@ -64,10 +64,10 @@ jobs:
       - name: Install pinned UI dependencies
         run: pnpm --dir react-ui install --frozen-lockfile
       - name: Run the implemented local checks
-        run: node graph-rest-react-stack/scripts/verify-repo.mjs graph-api --acceptance
+        run: node wander/scripts/verify-repo.mjs graph-api --acceptance
       - name: Check inactive workflow syntax and environment examples
         run: |
-          node graph-rest-react-stack/scripts/check-workflows.mjs
-          node graph-rest-react-stack/scripts/check-env.mjs
+          node wander/scripts/check-workflows.mjs
+          node wander/scripts/check-env.mjs
       - name: Build the local application image
         run: docker build -t wander/graph:check graph-api
