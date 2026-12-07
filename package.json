@@ -10,7 +10,6 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint .",
-    "prepare": "husky",
     "start": "node dist/src/bootstrap.js",
     "test": "vitest run --exclude 'tests/stack/**'",
     "test:watch": "vitest tests",
