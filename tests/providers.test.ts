@@ -406,10 +406,19 @@ it("fails a selected provider clearly instead of answering from a mock", async (
       expect(result.text, `${name} ${capability}`).not.toContain(key);
     }
     expect(fetcher).toHaveBeenCalled();
-    // The planner surfaces the same failure; no mock idea is substituted.
-    const ideas = await outcome(gatherIdeas(selected(fetcher), "Rome", ["food"]));
-    if (name !== "invalid payload") expect(ideas.code, name).toBe(code);
-    expect(ideas.text).not.toContain(key);
+    // The planner leaves the failed sources out and reports them; no mock idea is substituted.
+    const degraded: ProviderError[] = [];
+    const ideas = await gatherIdeas(selected(fetcher), "Rome", ["food"], undefined, (error) =>
+      degraded.push(error)
+    );
+    expect(ideas, name).toEqual(["Explore food in Rome", "Walk around Rome"]);
+    expect(degraded.map((error) => error.provider)).toContain("places");
+    if (name !== "invalid payload")
+      expect(
+        degraded.every((error) => error.code === code),
+        name
+      ).toBe(true);
+    expect(JSON.stringify(degraded)).not.toContain(key);
   }
 });
 
@@ -437,18 +446,79 @@ it("names the application to every vendor and adds an optional contact", async (
     expect(() => parseEnv({ PROVIDER_CONTACT: contact })).toThrow("PROVIDER_CONTACT");
 });
 
-it("reports every failed provider, not only the first", async () => {
-  const fail = (code: "timeout" | "unavailable") => async () => {
+it("plans without failed enrichments and stops only on cancellation", async () => {
+  const fail = (code: "timeout" | "unavailable" | "cancelled") => async () => {
     throw new ProviderError(code);
   };
-  const providers = {
-    ...mockProviders,
-    weather: { current: fail("timeout") },
-    places: { find: fail("unavailable") },
-  };
-  const error = await gatherIdeas(providers, "Lisbon", []).catch((caught: unknown) => caught);
-  expect(error).toMatchObject({ code: "timeout", provider: "weather" });
-  expect((error as ProviderError).alsoFailed).toMatchObject([
-    { code: "unavailable", provider: "places" },
-  ]);
+  const degraded: string[] = [];
+  const ideas = await gatherIdeas(
+    {
+      ...mockProviders,
+      weather: { current: fail("timeout") },
+      places: { find: fail("unavailable") },
+    },
+    "Lisbon",
+    ["food"],
+    undefined,
+    (error) => degraded.push(`${error.provider}:${error.code}`)
+  );
+  expect(degraded.sort()).toEqual(["places:unavailable", "weather:timeout"]);
+  expect(ideas).toContain("Explore food in Lisbon");
+  expect(ideas).toContain("Walk around Lisbon");
+  await expect(
+    gatherIdeas({ ...mockProviders, places: { find: fail("cancelled") } }, "Lisbon", [])
+  ).rejects.toMatchObject({ code: "cancelled" });
+  const bug = new TypeError("adapter bug");
+  await expect(
+    gatherIdeas({ ...mockProviders, places: { find: async () => Promise.reject(bug) } }, "L", [])
+  ).rejects.toBe(bug);
+});
+
+it("streams a degraded note and still saves the trip when the LLM fails", async () => {
+  const { createTripService } = await import("../src/trips/service.js");
+  type Rest = Parameters<typeof createTripService>[0]["rest"];
+  const saved: unknown[] = [];
+  const rest = {
+    create: async (body: { days: unknown[] }) => {
+      saved.push(body);
+      return { id: "00000000-0000-4000-8000-000000000009", ...body };
+    },
+  } as unknown as Rest;
+  const degraded: string[] = [];
+  const service = createTripService({
+    rest,
+    principal: { id: "owner" },
+    providers: {
+      ...mockProviders,
+      places: {
+        find: async () => {
+          throw new ProviderError("unavailable");
+        },
+      },
+      llm: {
+        stream: async function* () {
+          yield "half a note";
+          throw new ProviderError("timeout");
+        },
+      },
+    },
+    onDegraded: (error) => degraded.push(`${error.provider}:${error.code}`),
+  });
+  const notes: string[] = [];
+  await service.generateCreate(
+    {
+      city: "Lisbon",
+      startDate: "2030-01-01",
+      dayCount: 1,
+      preferences: { interests: ["food"], pace: "balanced" },
+    },
+    (chunk) => notes.push(chunk),
+    new AbortController().signal,
+    () => undefined
+  );
+  expect(degraded).toEqual(["places:unavailable", "llm:timeout"]);
+  expect(notes.join("")).toContain("Places unavailable; planning without it.");
+  expect(notes.join("")).toContain("Planning notes unavailable; planning without it.");
+  expect(saved).toHaveLength(1);
+  expect(JSON.stringify(saved)).not.toContain("half a note");
 });

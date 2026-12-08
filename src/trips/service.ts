@@ -5,7 +5,8 @@ import type { PlanningProviders } from "../providers/port.js";
 import type { RestClient, Trip } from "../rest/client.js";
 import { InvalidInput, TripNotFound, Unauthenticated } from "./errors.js";
 import { createTripLoader, type TripLoader } from "./loader.js";
-import { gatherIdeas, planDays, refineDays } from "./planner.js";
+import { degradable, gatherIdeas, planDays, refineDays, type DegradedHandler } from "./planner.js";
+import type { ProviderError } from "../providers/port.js";
 import { observed } from "../otel/operations.js";
 
 const id = z.string().uuid();
@@ -58,18 +59,28 @@ export interface TripServiceDeps {
   principal: Principal | null;
   signal?: AbortSignal;
   newId?: () => string;
+  /** Hears each enrichment left out of a plan because its provider failed. */
+  onDegraded?: DegradedHandler;
 }
 
 /**
  * Trip orchestration for one request. Reads go through a request-scoped DataLoader; every write
  * replaces that loader entry with the REST response so later fields never see a stale version.
  */
+const sourceLabels: Record<string, string> = {
+  weather: "Weather",
+  places: "Places",
+  events: "Events",
+  llm: "Planning notes",
+};
+
 export function createTripService({
   rest,
   providers,
   principal,
   signal,
   newId = randomUUID,
+  onDegraded = () => undefined,
 }: TripServiceDeps) {
   const loader: TripLoader | null = principal ? createTripLoader(rest, principal.id) : null;
   function owned() {
@@ -91,17 +102,30 @@ export function createTripService({
     emit: (chunk: string) => void,
     generationSignal: AbortSignal
   ) {
-    const ideas = await gatherIdeas(providers, city, interests, generationSignal);
+    // Tell the planner's reader what was left out, in the same stream as its notes.
+    const degraded = (error: ProviderError) => {
+      onDegraded(error);
+      const label = sourceLabels[error.provider ?? ""] ?? "A source";
+      emit(`${label} unavailable; planning without it.\n`);
+    };
+    const ideas = await gatherIdeas(providers, city, interests, generationSignal, degraded);
     const chunks: string[] = [];
-    await observed("provider.llm", async () => {
-      for await (const chunk of providers.llm.stream(
-        `Plan activities in ${city} for ${interests.join(", ")}`,
-        generationSignal
-      )) {
-        chunks.push(chunk);
-        emit(chunk);
-      }
-    });
+    try {
+      await observed("provider.llm", async () => {
+        for await (const chunk of providers.llm.stream(
+          `Plan activities in ${city} for ${interests.join(", ")}`,
+          generationSignal
+        )) {
+          chunks.push(chunk);
+          emit(chunk);
+        }
+      });
+    } catch (error) {
+      if (!degradable(error, generationSignal)) throw error;
+      // A half-written note is not a title; the itinerary stands on the other sources.
+      chunks.length = 0;
+      degraded(error);
+    }
     const title = chunks.join("").trim().slice(0, 120);
     return title ? [title, ...ideas] : ideas;
   }
@@ -121,7 +145,13 @@ export function createTripService({
     async createTrip(input: unknown) {
       const plan = parse(createInput, input);
       owned();
-      const ideas = await gatherIdeas(providers, plan.city, plan.preferences.interests, signal);
+      const ideas = await gatherIdeas(
+        providers,
+        plan.city,
+        plan.preferences.interests,
+        signal,
+        onDegraded
+      );
       const days = planDays(ideas, plan.startDate, plan.dayCount, plan.preferences.pace, newId);
       return remember(await rest.create({ city: plan.city, preferences: plan.preferences, days }));
     },
@@ -151,7 +181,7 @@ export function createTripService({
       const change = parse(refineInput, input);
       const trip = await existing(change.tripId);
       const next = change.preferences ?? trip.preferences;
-      const ideas = await gatherIdeas(providers, trip.city, next.interests, signal);
+      const ideas = await gatherIdeas(providers, trip.city, next.interests, signal, onDegraded);
       const days = refineDays(trip.days, ideas, next.pace, newId);
       return remember(await rest.update(trip.id, change.version, { preferences: next, days }));
     },

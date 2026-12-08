@@ -10,38 +10,48 @@ const ACTIVITIES_PER_DAY: Record<Preferences["pace"], number> = {
   busy: 4,
 };
 
-/** Collects distinct activity ideas from the configured providers; order is deterministic. */
+/** Reports an enrichment that failed and was left out of the plan. */
+export type DegradedHandler = (error: ProviderError) => void;
+
+/** A failed enrichment degrades the plan; only cancellation and code faults stop it. */
+export function degradable(error: unknown, signal?: AbortSignal): error is ProviderError {
+  return error instanceof ProviderError && error.code !== "cancelled" && !signal?.aborted;
+}
+
+/**
+ * Collects distinct activity ideas from the configured providers; order is deterministic.
+ * Weather, places and events are enrichments: one that fails is reported and left out, so a
+ * plan always comes back from the interests alone. Mock data is never substituted.
+ */
 export async function gatherIdeas(
   providers: PlanningProviders,
   city: string,
   interests: readonly string[],
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onDegraded: DegradedHandler = () => undefined
 ): Promise<string[]> {
   return observed("planner.gather", async () => {
-    const settled = await Promise.allSettled([
+    const [weather, places, events] = await Promise.allSettled([
       observed("provider.weather", () => providers.weather.current(city, signal)),
       observed("provider.places", () => providers.places.find(city, signal)),
       observed("provider.events", () => providers.events.find(city, signal)),
     ]);
-    const [weather, places, events] = settled;
-    if (
-      weather.status === "rejected" ||
-      places.status === "rejected" ||
-      events.status === "rejected"
-    ) {
-      const [first, ...rest] = settled.flatMap((result) =>
-        result.status === "rejected" ? [result.reason as unknown] : []
-      );
-      // Every failed provider reaches the log, not only the first to settle.
-      if (first instanceof ProviderError)
-        first.alsoFailed = rest.filter((error) => error instanceof ProviderError);
-      throw first;
-    }
+    const value = <T>(result: PromiseSettledResult<T>, empty: T): T => {
+      if (result.status === "fulfilled") return result.value;
+      if (!degradable(result.reason, signal)) throw result.reason;
+      onDegraded(result.reason);
+      return empty;
+    };
+    const found = {
+      weather: value(weather, ""),
+      places: value(places, []),
+      events: value(events, []),
+    };
     const ideas = [
       ...interests.map((interest) => `Explore ${interest} in ${city}`),
-      ...places.value.map((place) => `Visit ${place.name}`),
-      ...events.value.map((event) => `Attend ${event.name} (${event.date})`),
-      `Walk around ${city} (${weather.value})`,
+      ...found.places.map((place) => `Visit ${place.name}`),
+      ...found.events.map((event) => `Attend ${event.name} (${event.date})`),
+      found.weather ? `Walk around ${city} (${found.weather})` : `Walk around ${city}`,
     ].map((idea) => idea.slice(0, MAX_TITLE));
     return [...new Set(ideas)];
   });

@@ -49,6 +49,4 @@ export class ProviderError extends Error {
   attempts?: number;
   /** The network error code, such as ENOTFOUND, when no response arrived. */
   network?: string;
-  /** Other providers of the same plan that also failed. */
-  alsoFailed?: ProviderError[];
 }

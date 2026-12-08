@@ -2,6 +2,7 @@ import { Unauthorized, type AuthPort, type Principal } from "../auth/port.js";
 import type { PlanningProviders } from "../providers/port.js";
 import { createRestClient } from "../rest/client.js";
 import { createTripService, type TripService } from "../trips/service.js";
+import type { DegradedHandler } from "../trips/planner.js";
 import type { GenerationManager } from "../trips/generations.js";
 import { invalidToken } from "./errors.js";
 
@@ -17,6 +18,7 @@ export interface ContextDeps {
   restTimeoutMs: number;
   restFetch: typeof fetch;
   generations: GenerationManager;
+  onDegraded?: DegradedHandler;
 }
 
 /** Authenticates once per request and builds services bound to that caller's credentials. */
@@ -44,6 +46,7 @@ export function createContextFactory(deps: ContextDeps) {
         providers: deps.providers,
         principal,
         signal: request.signal,
+        ...(deps.onDegraded ? { onDegraded: deps.onDegraded } : {}),
       }),
     };
   };

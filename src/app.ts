@@ -44,22 +44,7 @@ export function createApp(config: ReturnType<typeof parseEnv>, deps: Partial<App
       log(
         "warn",
         "generation_failed",
-        error instanceof ProviderError
-          ? {
-              ...failureFields(error),
-              ...(error.alsoFailed?.length
-                ? {
-                    also_failed: error.alsoFailed
-                      .map((other) =>
-                        [other.provider ?? "unknown", other.code, other.status ?? other.network]
-                          .filter(Boolean)
-                          .join(":")
-                      )
-                      .join(","),
-                  }
-                : {}),
-            }
-          : { classification: "internal" }
+        error instanceof ProviderError ? failureFields(error) : { classification: "internal" }
       )
     );
   const yoga = createYoga({
@@ -70,6 +55,7 @@ export function createApp(config: ReturnType<typeof parseEnv>, deps: Partial<App
       restUrl: config.restUrl,
       restTimeoutMs: config.restTimeoutMs,
       restFetch: deps.restFetch ?? fetch,
+      onDegraded: (error) => log("warn", "provider_degraded", failureFields(error)),
       generations,
     }),
     plugins: [
