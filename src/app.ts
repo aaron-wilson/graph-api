@@ -56,7 +56,7 @@ export function createApp(config: ReturnType<typeof parseEnv>, deps: Partial<App
       providers:
         deps.providers ??
         createProviders(config, fetch, {
-          // The catalog answered instead; the plan has fewer places, not a failure.
+          // The built-in landmark list answered instead; fewer places, not a failure.
           onFallback: (error) =>
             log("warn", "provider_fallback", { ...failureFields(error), provider: "places" }),
         }),

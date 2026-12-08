@@ -16,7 +16,7 @@ import { mockProviders } from "./mock.js";
 import type { PlacesProvider, PlanningProviders, ProviderError } from "./port.js";
 
 export interface ProviderHooks {
-  /** A network places source failed and the built-in catalog answered instead. */
+  /** A network places source failed and the built-in landmark list answered instead. */
   onFallback?: (error: ProviderError) => void;
 }
 
@@ -69,8 +69,8 @@ export function createProviders(
 }
 
 /**
- * Places: the built-in catalog (default), a test mock, or a network source. Network sources
- * geocode through Wikipedia and fall back to the catalog when they fail.
+ * Places: the offline mock (default) or a network source. Network sources geocode through
+ * Wikipedia and fall back to the built-in landmark list, never to the mock's placeholder.
  */
 function selectPlaces(
   config: ReturnType<typeof parseEnv>,
@@ -78,7 +78,6 @@ function selectPlaces(
   hooks: ProviderHooks
 ): PlacesProvider {
   if (config.providerPlaces === "mock") return mockProviders.places;
-  if (config.providerPlaces === "catalog") return catalogPlaces;
   const geocoder = createWikipediaGeocoder(defaultWikipediaUrl, transport);
   const network =
     config.providerPlaces === "wikipedia"

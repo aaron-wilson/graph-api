@@ -1,7 +1,7 @@
 import { z } from "zod";
 const blankAsUnset = (value: unknown) =>
   typeof value === "string" && value.trim() === "" ? undefined : value;
-/** A provider selection; a blank or missing value keeps the first, offline choice. */
+/** A provider selection; a blank or missing value keeps the offline mock. */
 const selector = <const T extends [string, ...string[]]>(values: T) =>
   z.preprocess(blankAsUnset, z.enum(values).default(values[0]));
 const schema = z.object({
@@ -12,7 +12,7 @@ const schema = z.object({
   PLATFORM_SITE_ORIGIN: z.string().url(),
   API_IMAGE_TAG: z.string().regex(/^[a-f0-9]{40}$/),
   API_WEATHER_PROVIDER: selector(["mock", "wttr"]),
-  API_PLACES_PROVIDER: selector(["catalog", "mock", "wikipedia", "overpass"]),
+  API_PLACES_PROVIDER: selector(["mock", "wikipedia", "overpass"]),
   API_EVENTS_PROVIDER: selector(["mock", "ticketmaster"]),
   API_LLM_PROVIDER: selector(["mock", "openai", "anthropic"]),
   /** Optional operator contact for the vendor User-Agent; graph validates its shape. */

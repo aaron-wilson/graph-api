@@ -1,9 +1,9 @@
 import { citySchema, type Place, type PlacesProvider } from "./port.js";
 
 /**
- * Wander's own places source: a small hand-picked list of well-known landmarks for major
- * cities. It needs no network, so it answers instantly and never rate-limits. Cities outside
- * the list get no places, and the planner works from interests and weather alone.
+ * Wander's own landmark list: real, well-known places for a few major cities. It is data, not
+ * a selectable source. The offline mock answers from it, and network places sources fall back
+ * to it. Cities outside the list get no entries.
  */
 interface Entry {
   aliases: string[];

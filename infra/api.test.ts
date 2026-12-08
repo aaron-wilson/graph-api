@@ -56,7 +56,7 @@ describe("graph Fargate contract", () => {
       const defaults = environment(blank);
       expect(defaults.values).toMatchObject({
         PROVIDER_WEATHER: "mock",
-        PROVIDER_PLACES: "catalog",
+        PROVIDER_PLACES: "mock",
         PROVIDER_EVENTS: "mock",
         PROVIDER_LLM: "mock",
       });

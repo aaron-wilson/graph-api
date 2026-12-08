@@ -92,7 +92,7 @@ it("summarizes selections without keys, endpoints or identifiers", () => {
   expect(summarizeConfig(parseEnv({}))).toEqual({
     auth: "demo",
     weather: "mock",
-    places: "catalog",
+    places: "mock",
     events: "mock",
     llm: "mock",
     model: "none",

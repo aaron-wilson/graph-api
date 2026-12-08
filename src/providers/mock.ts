@@ -1,3 +1,4 @@
+import { catalogPlaces } from "./catalog.js";
 import { citySchema, promptSchema, ProviderError, type PlanningProviders } from "./port.js";
 
 const hash = (input: string) =>
@@ -10,9 +11,11 @@ export const mockProviders: PlanningProviders = {
     },
   },
   places: {
+    // Real landmarks for listed cities; a deterministic placeholder elsewhere.
     async find(city) {
       const value = citySchema.parse(city);
-      return [{ name: `Central ${value} Museum`, category: "museum" }];
+      const listed = await catalogPlaces.find(value);
+      return listed.length > 0 ? listed : [{ name: `Central ${value} Museum`, category: "museum" }];
     },
   },
   events: {

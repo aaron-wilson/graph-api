@@ -81,7 +81,7 @@ export function named(source: string, inner: PlacesProvider): PlacesProvider {
 
 /**
  * A network places adapter as the planner sees it: named, guarded, cached, and backed by the
- * built-in catalog. A vendor outage means fewer or no places, never a failed plan or fake data.
+ * built-in landmark list. A vendor outage means fewer or no places, never a failed plan or fake data.
  */
 export function resilientPlaces(
   source: string,

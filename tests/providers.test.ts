@@ -39,8 +39,11 @@ it("keeps all mock capabilities deterministic and selects mixed adapters", async
   ) as typeof fetch;
   const mixed = createProviders(parseEnv({ PROVIDER_WEATHER: "wttr" }), fetcher);
   expect(await mixed.weather.current("Rome")).toBe("Sunny");
-  // Places default to the built-in catalog, which needs no network.
+  // Places default to the offline mock: listed landmarks, or a placeholder elsewhere.
   expect(await mixed.places.find("Rome")).toEqual(await catalogPlaces.find("Rome"));
+  expect(await mixed.places.find("Springfield")).toEqual([
+    { name: "Central Springfield Museum", category: "museum" },
+  ]);
   expect(() => parseEnv({ PROVIDER_EVENTS: "ticketmaster" })).toThrow("TICKETMASTER_API_KEY");
   expect(() => parseEnv({ PROVIDER_LLM: "openai" })).toThrow("OPENAI_API_KEY");
   expect(() => parseEnv({ PROVIDER_LLM: "anthropic" })).toThrow("ANTHROPIC_API_KEY");

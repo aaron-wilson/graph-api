@@ -45,7 +45,7 @@ const schema = z.object({
     }, "must be an origin")
     .default("http://localhost:3001"),
   PROVIDER_WEATHER: z.enum(["mock", "wttr"]).default("mock"),
-  PROVIDER_PLACES: z.enum(["catalog", "mock", "wikipedia", "overpass"]).default("catalog"),
+  PROVIDER_PLACES: z.enum(["mock", "wikipedia", "overpass"]).default("mock"),
   PROVIDER_EVENTS: z.enum(["mock", "ticketmaster"]).default("mock"),
   PROVIDER_LLM: z.enum(["mock", "openai", "anthropic"]).default("mock"),
   WTTR_URL: vendorUrl.default("https://wttr.in"),
