@@ -1,7 +1,7 @@
 import { z } from "zod";
 const blankAsUnset = (value: unknown) =>
   typeof value === "string" && value.trim() === "" ? undefined : value;
-/** A provider selection; a blank or missing value keeps the offline mock. */
+/** A provider selection; a blank or missing value keeps the first, offline choice. */
 const selector = <const T extends [string, ...string[]]>(values: T) =>
   z.preprocess(blankAsUnset, z.enum(values).default(values[0]));
 const schema = z.object({
@@ -12,13 +12,13 @@ const schema = z.object({
   PLATFORM_SITE_ORIGIN: z.string().url(),
   API_IMAGE_TAG: z.string().regex(/^[a-f0-9]{40}$/),
   API_WEATHER_PROVIDER: selector(["mock", "wttr"]),
-  API_PLACES_PROVIDER: selector(["mock", "overpass"]),
+  API_PLACES_PROVIDER: selector(["catalog", "mock", "wikipedia", "overpass"]),
   API_EVENTS_PROVIDER: selector(["mock", "ticketmaster"]),
   API_LLM_PROVIDER: selector(["mock", "openai", "anthropic"]),
   /** Optional operator contact for the vendor User-Agent; graph validates its shape. */
   API_PROVIDER_CONTACT: z.preprocess(blankAsUnset, z.string().max(200).optional()),
-  /** Optional Overpass instance; graph validates it and defaults to overpass-api.de. */
-  API_OVERPASS_URL: z.preprocess(blankAsUnset, z.string().url().max(300).optional()),
+  /** Optional endpoint for a network places source; graph validates it. */
+  API_PLACES_URL: z.preprocess(blankAsUnset, z.string().url().max(300).optional()),
   API_LLM_MODEL: z.preprocess(
     blankAsUnset,
     z

@@ -56,15 +56,15 @@ describe("graph Fargate contract", () => {
       const defaults = environment(blank);
       expect(defaults.values).toMatchObject({
         PROVIDER_WEATHER: "mock",
-        PROVIDER_PLACES: "mock",
+        PROVIDER_PLACES: "catalog",
         PROVIDER_EVENTS: "mock",
         PROVIDER_LLM: "mock",
       });
       expect(defaults.secrets).toEqual([]);
       expect(Object.keys(defaults.values).join(" ")).not.toMatch(/_MODEL|_API_KEY/);
     }
-    const open = environment({ API_WEATHER_PROVIDER: "wttr", API_PLACES_PROVIDER: "overpass" });
-    expect(open.values).toMatchObject({ PROVIDER_WEATHER: "wttr", PROVIDER_PLACES: "overpass" });
+    const open = environment({ API_WEATHER_PROVIDER: "wttr", API_PLACES_PROVIDER: "wikipedia" });
+    expect(open.values).toMatchObject({ PROVIDER_WEATHER: "wttr", PROVIDER_PLACES: "wikipedia" });
     expect(open.secrets).toEqual([]);
     const cases: [Record<string, string>, Record<string, string>, string[]][] = [
       [
