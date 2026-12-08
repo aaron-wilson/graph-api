@@ -561,7 +561,16 @@ it("geocodes through Wikipedia and ranks nearby articles by readership", async (
     return json({
       query: {
         pages: [
-          { title: "Rua Augusta", pageviews: { a: 10, b: null } },
+          {
+            title: "Rua Augusta Arch",
+            description: "Triumphal arch and landmark",
+            pageviews: { a: 10, b: null },
+          },
+          {
+            title: "Avenida Station",
+            description: "Metro station in Lisbon",
+            pageviews: { a: 9999 },
+          },
           { title: "Lisbon", pageviews: { a: 9000 } },
           { title: "Belém Tower", description: "Fortified tower in Lisbon", pageviews: { a: 500 } },
         ],
@@ -572,7 +581,7 @@ it("geocodes through Wikipedia and ranks nearby articles by readership", async (
   const places = createWikipediaPlaces("https://wiki.test/api.php", geocoder, transport(fetcher));
   expect(await places.find("Lisbon")).toEqual([
     { name: "Belém Tower", category: "Fortified tower in Lisbon" },
-    { name: "Rua Augusta", category: "landmark" },
+    { name: "Rua Augusta Arch", category: "Triumphal arch and landmark" },
   ]);
   expect(urls[1]?.searchParams.get("ggscoord")).toBe("38.72|-9.14");
   const nowhere = createWikipediaGeocoder(

@@ -50,9 +50,12 @@ const nearbySchema = z.object({
     })
     .optional(),
 });
+/** Article descriptions that name somewhere to visit, not an agency, school or station. */
+const visitable =
+  /\b(museum|gallery|park|garden|monument|memorial|church|cathedral|basilica|chapel|monastery|convent|temple|shrine|mosque|synagogue|castle|palace|fort|fortress|tower|bridge|square|plaza|market|theatre|theater|opera|aquarium|zoo|beach|viewpoint|landmark|historic|heritage|neighbou?rhood|quarter)\b/i;
 /**
- * Wikipedia articles near the city center, most-read first: well-known places rise to the
- * top without a curated list.
+ * Wikipedia articles near the city center that describe a place to visit, most-read first,
+ * so well-known places rise to the top without a curated list.
  */
 export function createWikipediaPlaces(
   endpoint: string,
@@ -68,7 +71,7 @@ export function createWikipediaPlaces(
         generator: "geosearch",
         ggscoord: `${center.lat}|${center.lon}`,
         ggsradius: "8000",
-        ggslimit: "40",
+        ggslimit: "50",
         prop: "description|pageviews",
         pvipdays: "7",
       });
@@ -78,9 +81,10 @@ export function createWikipediaPlaces(
       const places: Place[] = [];
       for (const page of [...(raw.query?.pages ?? [])].sort((a, b) => views(b) - views(a))) {
         if (page.title.toLowerCase() === value.toLowerCase()) continue;
+        if (!visitable.test(`${page.title} ${page.description ?? ""}`)) continue;
         const parsed = placeSchema.safeParse({
           name: page.title.slice(0, 120),
-          category: page.description?.slice(0, 80) || "landmark",
+          category: page.description?.slice(0, 80) ?? "landmark",
         });
         if (parsed.success) places.push(parsed.data);
         if (places.length === 10) break;
