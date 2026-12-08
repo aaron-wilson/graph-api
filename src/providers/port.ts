@@ -49,4 +49,6 @@ export class ProviderError extends Error {
   attempts?: number;
   /** The network error code, such as ENOTFOUND, when no response arrived. */
   network?: string;
+  /** Why a response was rejected: too_large, not_json or wrong_shape. */
+  reason?: "too_large" | "not_json" | "wrong_shape";
 }

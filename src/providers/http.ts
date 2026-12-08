@@ -15,6 +15,11 @@ export const defaultUserAgent = "wander/1.0";
 export function providerUserAgent(contact?: string) {
   return contact ? `${defaultUserAgent} (+${contact})` : defaultUserAgent;
 }
+function rejected(reason: NonNullable<ProviderError["reason"]>) {
+  const error = new ProviderError("invalid_response");
+  error.reason = reason;
+  return error;
+}
 function refused(code: "rate_limit" | "unavailable", status: number) {
   const error = new ProviderError(code);
   error.status = status;
@@ -67,7 +72,7 @@ async function boundedText(response: Response, maxBytes = 200_000) {
       const { done, value } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > maxBytes) throw new ProviderError("invalid_response");
+      if (size > maxBytes) throw rejected("too_large");
       chunks.push(value);
     }
   } finally {
@@ -119,10 +124,10 @@ export async function getJson<T extends z.ZodTypeAny>(
       try {
         parsed = JSON.parse(responseText);
       } catch {
-        throw new ProviderError("invalid_response");
+        throw rejected("not_json");
       }
       const result = schema.safeParse(parsed);
-      if (!result.success) throw new ProviderError("invalid_response");
+      if (!result.success) throw rejected("wrong_shape");
       return result.data;
     } catch (error) {
       const normalized = classify(error, signal);

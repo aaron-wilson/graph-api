@@ -177,6 +177,17 @@ it("bounds retries, timeouts, cancellation and response size", async () => {
   await expect(
     getJson(transport(offline as typeof fetch), "https://test", z.object({}))
   ).rejects.toMatchObject({ code: "unavailable", network: "ENOTFOUND", attempts: 1 });
+  const html = vi.fn(async () => new Response("<html>OSM3S Response</html>", { status: 200 }));
+  await expect(
+    getJson(transport(html as typeof fetch), "https://test", z.object({}))
+  ).rejects.toMatchObject({ code: "invalid_response", reason: "not_json" });
+  await expect(
+    getJson(
+      transport(vi.fn(async () => json({ other: 1 })) as typeof fetch),
+      "https://test",
+      z.object({ a: z.number() })
+    )
+  ).rejects.toMatchObject({ code: "invalid_response", reason: "wrong_shape" });
   const timeoutFetch = vi.fn(
     async (_url: string, init?: RequestInit) =>
       new Promise<Response>((_resolve, reject) =>

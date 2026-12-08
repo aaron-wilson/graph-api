@@ -30,6 +30,7 @@ function failureFields(error: ProviderError) {
     ...(error.status === undefined ? {} : { status: error.status }),
     ...(error.attempts === undefined ? {} : { attempts: error.attempts }),
     ...(error.network === undefined ? {} : { network: error.network }),
+    ...(error.reason === undefined ? {} : { reason: error.reason }),
   };
 }
 
