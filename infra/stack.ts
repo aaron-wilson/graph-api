@@ -56,6 +56,7 @@ export class ApiStack extends cdk.Stack {
     environment.PROVIDER_EVENTS = c.API_EVENTS_PROVIDER;
     environment.PROVIDER_LLM = c.API_LLM_PROVIDER;
     if (c.API_PROVIDER_CONTACT) environment.PROVIDER_CONTACT = c.API_PROVIDER_CONTACT;
+    if (c.API_OVERPASS_URL) environment.OVERPASS_URL = c.API_OVERPASS_URL;
     if (c.API_LLM_PROVIDER !== "mock") {
       const vendor = c.API_LLM_PROVIDER;
       environment[`${vendor.toUpperCase()}_MODEL`] = c.API_LLM_MODEL ?? "";

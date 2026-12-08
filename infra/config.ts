@@ -17,6 +17,8 @@ const schema = z.object({
   API_LLM_PROVIDER: selector(["mock", "openai", "anthropic"]),
   /** Optional operator contact for the vendor User-Agent; graph validates its shape. */
   API_PROVIDER_CONTACT: z.preprocess(blankAsUnset, z.string().max(200).optional()),
+  /** Optional Overpass instance; graph validates it and defaults to overpass-api.de. */
+  API_OVERPASS_URL: z.preprocess(blankAsUnset, z.string().url().max(300).optional()),
   API_LLM_MODEL: z.preprocess(
     blankAsUnset,
     z
