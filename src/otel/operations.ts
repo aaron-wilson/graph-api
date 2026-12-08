@@ -20,6 +20,9 @@ export async function observed<T>(name: string, operation: () => Promise<T>): Pr
         span.setAttribute("wander.provider.error", error.code);
         if (error.status !== undefined)
           span.setAttribute("http.response.status_code", error.status);
+        if (error.attempts !== undefined)
+          span.setAttribute("wander.provider.attempts", error.attempts);
+        if (error.network !== undefined) span.setAttribute("error.type", error.network);
         if (name.startsWith("provider.")) error.provider ??= name.slice("provider.".length);
       }
       errors.add(1, { operation: name });

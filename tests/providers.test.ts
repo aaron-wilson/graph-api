@@ -14,7 +14,7 @@ import { z } from "zod";
 
 const json = (value: unknown, status = 200) =>
   new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
-const transport = (fetcher: typeof fetch) => ({ fetch: fetcher, timeoutMs: 100 });
+const transport = (fetcher: typeof fetch) => ({ fetch: fetcher, timeoutMs: 100, retryBaseMs: 1 });
 const collect = async (stream: AsyncIterable<string>) => {
   let result = "";
   for await (const chunk of stream) result += chunk;
@@ -165,8 +165,18 @@ it("bounds retries, timeouts, cancellation and response size", async () => {
   const refusedFetch = vi.fn(async () => new Response("<html>no</html>", { status: 406 }));
   await expect(
     getJson(transport(refusedFetch as typeof fetch), "https://test", z.object({}))
-  ).rejects.toMatchObject({ code: "unavailable", status: 406 });
+  ).rejects.toMatchObject({ code: "unavailable", status: 406, attempts: 1 });
   expect(refusedFetch).toHaveBeenCalledTimes(1);
+  const busyFetch = vi.fn(async () => new Response("busy", { status: 502 }));
+  await expect(
+    getJson(transport(busyFetch as typeof fetch), "https://test", z.object({}))
+  ).rejects.toMatchObject({ code: "unavailable", status: 502, attempts: 3 });
+  const offline = vi.fn(async () => {
+    throw new TypeError("fetch failed", { cause: { code: "ENOTFOUND" } });
+  });
+  await expect(
+    getJson(transport(offline as typeof fetch), "https://test", z.object({}))
+  ).rejects.toMatchObject({ code: "unavailable", network: "ENOTFOUND", attempts: 1 });
   const timeoutFetch = vi.fn(
     async (_url: string, init?: RequestInit) =>
       new Promise<Response>((_resolve, reject) =>
@@ -425,4 +435,20 @@ it("names the application to every vendor and adds an optional contact", async (
     "x(y)@z.io",
   ])
     expect(() => parseEnv({ PROVIDER_CONTACT: contact })).toThrow("PROVIDER_CONTACT");
+});
+
+it("reports every failed provider, not only the first", async () => {
+  const fail = (code: "timeout" | "unavailable") => async () => {
+    throw new ProviderError(code);
+  };
+  const providers = {
+    ...mockProviders,
+    weather: { current: fail("timeout") },
+    places: { find: fail("unavailable") },
+  };
+  const error = await gatherIdeas(providers, "Lisbon", []).catch((caught: unknown) => caught);
+  expect(error).toMatchObject({ code: "timeout", provider: "weather" });
+  expect((error as ProviderError).alsoFailed).toMatchObject([
+    { code: "unavailable", provider: "places" },
+  ]);
 });

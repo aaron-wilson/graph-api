@@ -22,6 +22,17 @@ export interface AppDeps {
   generations: GenerationManager;
 }
 
+/** What a provider failure logs: class, provider and transport facts, never vendor content. */
+function failureFields(error: ProviderError) {
+  return {
+    classification: error.code,
+    provider: error.provider ?? "unknown",
+    ...(error.status === undefined ? {} : { status: error.status }),
+    ...(error.attempts === undefined ? {} : { attempts: error.attempts }),
+    ...(error.network === undefined ? {} : { network: error.network }),
+  };
+}
+
 export function createApp(config: ReturnType<typeof parseEnv>, deps: Partial<AppDeps> = {}) {
   const auth = deps.auth ?? selectAuth(config);
   if (config.appMode === "live" && auth === demoAuth)
@@ -35,9 +46,18 @@ export function createApp(config: ReturnType<typeof parseEnv>, deps: Partial<App
         "generation_failed",
         error instanceof ProviderError
           ? {
-              classification: error.code,
-              provider: error.provider ?? "unknown",
-              ...(error.status === undefined ? {} : { status: error.status }),
+              ...failureFields(error),
+              ...(error.alsoFailed?.length
+                ? {
+                    also_failed: error.alsoFailed
+                      .map((other) =>
+                        [other.provider ?? "unknown", other.code, other.status ?? other.network]
+                          .filter(Boolean)
+                          .join(":")
+                      )
+                      .join(","),
+                  }
+                : {}),
             }
           : { classification: "internal" }
       )

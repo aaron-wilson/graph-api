@@ -6,7 +6,10 @@ export interface HttpTransport {
   timeoutMs: number;
   /** Sent on every vendor request. Public OSM services reject generic client agents. */
   userAgent?: string;
+  /** First retry delay after a 429 or 5xx; doubles per attempt unless Retry-After says otherwise. */
+  retryBaseMs?: number;
 }
+const maxRetryWaitMs = 5_000;
 export const defaultUserAgent = "wander/1.0";
 /** Names this application to vendors, with an optional operator contact as their policies ask. */
 export function providerUserAgent(contact?: string) {
@@ -17,6 +20,15 @@ function refused(code: "rate_limit" | "unavailable", status: number) {
   error.status = status;
   return error;
 }
+/** A transport error code such as ECONNRESET or UND_ERR_CONNECT_TIMEOUT; never a message. */
+function networkCode(error: unknown): string | undefined {
+  for (let current = error, depth = 0; current && depth < 3; depth++) {
+    const code = (current as { code?: unknown }).code;
+    if (typeof code === "string" && /^[A-Z][A-Z0-9_]{1,40}$/.test(code)) return code;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return undefined;
+}
 function classify(error: unknown, signal?: AbortSignal): ProviderError {
   if (signal?.aborted) return new ProviderError("cancelled");
   if (error instanceof ProviderError) return error;
@@ -24,7 +36,26 @@ function classify(error: unknown, signal?: AbortSignal): ProviderError {
     return new ProviderError("rate_limit");
   if (error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError"))
     return new ProviderError("timeout");
-  return new ProviderError("unavailable");
+  const unavailable = new ProviderError("unavailable");
+  const network = networkCode(error);
+  if (network) unavailable.network = network;
+  return unavailable;
+}
+function retryDelay(response: Response, attempt: number, baseMs: number) {
+  const header = Number(response.headers.get("retry-after"));
+  const wait = Number.isFinite(header) && header > 0 ? header * 1000 : baseMs * 2 ** attempt;
+  return Math.min(wait, maxRetryWaitMs) + Math.random() * baseMs * 0.2;
+}
+function pause(ms: number, signal?: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(done, ms);
+    function done() {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", done);
+      resolve();
+    }
+    signal?.addEventListener("abort", done, { once: true });
+  });
 }
 async function boundedText(response: Response, maxBytes = 200_000) {
   const reader = response.body?.getReader();
@@ -63,7 +94,9 @@ export async function getJson<T extends z.ZodTypeAny>(
   init: RequestInit = {},
   signal?: AbortSignal
 ): Promise<z.infer<T>> {
-  for (let attempt = 0; attempt < 3; attempt++) {
+  const baseMs = transport.retryBaseMs ?? 1_000;
+  let attempt = 0;
+  for (; attempt < 3; attempt++) {
     if (signal?.aborted) throw new ProviderError("cancelled");
     const timeout = AbortSignal.timeout(transport.timeoutMs);
     const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
@@ -74,9 +107,7 @@ export async function getJson<T extends z.ZodTypeAny>(
       if (!response.ok) {
         if (response.status === 429 || response.status >= 500) {
           if (attempt < 2) {
-            await new Promise((resolve) =>
-              setTimeout(resolve, 20 * 2 ** attempt + Math.random() * 10)
-            );
+            await pause(retryDelay(response, attempt, baseMs), signal);
             continue;
           }
           throw refused(response.status === 429 ? "rate_limit" : "unavailable", response.status);
@@ -96,10 +127,13 @@ export async function getJson<T extends z.ZodTypeAny>(
     } catch (error) {
       const normalized = classify(error, signal);
       if (normalized.code === "timeout" && attempt < 2) continue;
+      normalized.attempts ??= attempt + 1;
       throw normalized;
     }
   }
-  throw new ProviderError("unavailable");
+  const exhausted = new ProviderError("unavailable");
+  exhausted.attempts = attempt;
+  throw exhausted;
 }
 export function normalizeStreamError(error: unknown, signal?: AbortSignal): ProviderError {
   return classify(error, signal);

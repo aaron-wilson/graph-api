@@ -45,4 +45,10 @@ export class ProviderError extends Error {
   provider?: string;
   /** The vendor's HTTP status when it answered with an error; never its body. */
   status?: number;
+  /** How many requests were sent before giving up. */
+  attempts?: number;
+  /** The network error code, such as ENOTFOUND, when no response arrived. */
+  network?: string;
+  /** Other providers of the same plan that also failed. */
+  alsoFailed?: ProviderError[];
 }

@@ -1,4 +1,4 @@
-import type { PlanningProviders } from "../providers/port.js";
+import { ProviderError, type PlanningProviders } from "../providers/port.js";
 import type { Activity, Day, Preferences } from "../rest/client.js";
 import { observed } from "../otel/operations.js";
 
@@ -18,16 +18,30 @@ export async function gatherIdeas(
   signal?: AbortSignal
 ): Promise<string[]> {
   return observed("planner.gather", async () => {
-    const [weather, places, events] = await Promise.all([
+    const settled = await Promise.allSettled([
       observed("provider.weather", () => providers.weather.current(city, signal)),
       observed("provider.places", () => providers.places.find(city, signal)),
       observed("provider.events", () => providers.events.find(city, signal)),
     ]);
+    const [weather, places, events] = settled;
+    if (
+      weather.status === "rejected" ||
+      places.status === "rejected" ||
+      events.status === "rejected"
+    ) {
+      const [first, ...rest] = settled.flatMap((result) =>
+        result.status === "rejected" ? [result.reason as unknown] : []
+      );
+      // Every failed provider reaches the log, not only the first to settle.
+      if (first instanceof ProviderError)
+        first.alsoFailed = rest.filter((error) => error instanceof ProviderError);
+      throw first;
+    }
     const ideas = [
       ...interests.map((interest) => `Explore ${interest} in ${city}`),
-      ...places.map((place) => `Visit ${place.name}`),
-      ...events.map((event) => `Attend ${event.name} (${event.date})`),
-      `Walk around ${city} (${weather})`,
+      ...places.value.map((place) => `Visit ${place.name}`),
+      ...events.value.map((event) => `Attend ${event.name} (${event.date})`),
+      `Walk around ${city} (${weather.value})`,
     ].map((idea) => idea.slice(0, MAX_TITLE));
     return [...new Set(ideas)];
   });
