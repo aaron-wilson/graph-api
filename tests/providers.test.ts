@@ -162,6 +162,11 @@ it("bounds retries, timeouts, cancellation and response size", async () => {
     code: "rate_limit",
   });
   expect(rateFetch).toHaveBeenCalledTimes(3);
+  const refusedFetch = vi.fn(async () => new Response("<html>no</html>", { status: 406 }));
+  await expect(
+    getJson(transport(refusedFetch as typeof fetch), "https://test", z.object({}))
+  ).rejects.toMatchObject({ code: "unavailable", status: 406 });
+  expect(refusedFetch).toHaveBeenCalledTimes(1);
   const timeoutFetch = vi.fn(
     async (_url: string, init?: RequestInit) =>
       new Promise<Response>((_resolve, reject) =>

@@ -18,6 +18,8 @@ export async function observed<T>(name: string, operation: () => Promise<T>): Pr
       span.setStatus({ code: SpanStatusCode.ERROR });
       if (error instanceof ProviderError) {
         span.setAttribute("wander.provider.error", error.code);
+        if (error.status !== undefined)
+          span.setAttribute("http.response.status_code", error.status);
         if (name.startsWith("provider.")) error.provider ??= name.slice("provider.".length);
       }
       errors.add(1, { operation: name });

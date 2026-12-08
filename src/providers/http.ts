@@ -12,6 +12,11 @@ export const defaultUserAgent = "wander/1.0";
 export function providerUserAgent(contact?: string) {
   return contact ? `${defaultUserAgent} (+${contact})` : defaultUserAgent;
 }
+function refused(code: "rate_limit" | "unavailable", status: number) {
+  const error = new ProviderError(code);
+  error.status = status;
+  return error;
+}
 function classify(error: unknown, signal?: AbortSignal): ProviderError {
   if (signal?.aborted) return new ProviderError("cancelled");
   if (error instanceof ProviderError) return error;
@@ -74,9 +79,9 @@ export async function getJson<T extends z.ZodTypeAny>(
             );
             continue;
           }
-          throw new ProviderError(response.status === 429 ? "rate_limit" : "unavailable");
+          throw refused(response.status === 429 ? "rate_limit" : "unavailable", response.status);
         }
-        throw new ProviderError("unavailable");
+        throw refused("unavailable", response.status);
       }
       const responseText = await boundedText(response);
       let parsed: unknown;

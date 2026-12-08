@@ -43,4 +43,6 @@ export class ProviderError extends Error {
   }
   /** Which provider failed, such as "places"; set by the innermost observed operation. */
   provider?: string;
+  /** The vendor's HTTP status when it answered with an error; never its body. */
+  status?: number;
 }

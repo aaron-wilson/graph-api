@@ -34,7 +34,11 @@ export function createApp(config: ReturnType<typeof parseEnv>, deps: Partial<App
         "warn",
         "generation_failed",
         error instanceof ProviderError
-          ? { classification: error.code, provider: error.provider ?? "unknown" }
+          ? {
+              classification: error.code,
+              provider: error.provider ?? "unknown",
+              ...(error.status === undefined ? {} : { status: error.status }),
+            }
           : { classification: "internal" }
       )
     );
