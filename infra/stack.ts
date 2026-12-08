@@ -33,6 +33,11 @@ export class ApiStack extends cdk.Stack {
       taskRole: role("task"),
       executionRole: role("execution"),
     });
+    // The role ARN resolves from SSM at deploy time; the linter checks the parameter name instead.
+    cdk.Validations.of(task).acknowledge({
+      id: "CloudFormation-Validate::E3511",
+      reason: "ExecutionRoleArn is an SSM parameter reference resolved at deploy time",
+    });
     const environment: Record<string, string> = {
       APP_MODE: "live",
       PORT: "4000",
