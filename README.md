@@ -38,7 +38,7 @@ The GraphQL layer shapes REST data for the UI and orchestrates planning provider
 | API                | GraphQL 16.11.0 · Yoga 5.15.1 / Envelop            | Typed schema, HTTP and subscriptions                 |
 | Data access        | DataLoader 2.2.3 · Zod 3.25.76                     | Request-scoped REST batching and response validation |
 | Authentication     | Cognito · aws-jwt-verify 5.1.0                     | Verify live access tokens                            |
-| Providers          | OpenAI 5.20 · Anthropic SDK 0.61 · validated fetch | LLM streaming, wttr, Overpass, Ticketmaster          |
+| Providers          | OpenAI 5.20 · Anthropic SDK 0.61 · validated fetch | LLM, weather, places, events adapters                |
 | Testing            | Vitest 5.0.2 · Supertest 7.3                       | Unit and real REST/graph integration                 |
 | Deployment         | Docker · CDK · ECS Fargate · ALB                   | Private tasks behind HTTPS routing                   |
 | Observability      | OpenTelemetry API 1.9 / SDK 0.203                  | Traces, metrics and correlated logs                  |

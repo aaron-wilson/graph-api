@@ -6,6 +6,9 @@ import { mockProviders } from "../src/providers/mock.js";
 import { ProviderError } from "../src/providers/port.js";
 import { createWttrWeather } from "../src/providers/wttr.js";
 import { createOverpassPlaces } from "../src/providers/overpass.js";
+import { catalogPlaces } from "../src/providers/catalog.js";
+import { cached, guarded, resilientPlaces } from "../src/providers/places.js";
+import { createWikipediaGeocoder, createWikipediaPlaces } from "../src/providers/wikipedia.js";
 import { createTicketmasterEvents } from "../src/providers/ticketmaster.js";
 import { createOpenAiLlm } from "../src/providers/openai.js";
 import { createAnthropicLlm } from "../src/providers/anthropic.js";
@@ -14,6 +17,7 @@ import { z } from "zod";
 
 const json = (value: unknown, status = 200) =>
   new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
+const here = { locate: async () => ({ lat: 40.7, lon: -74 }) };
 const transport = (fetcher: typeof fetch) => ({ fetch: fetcher, timeoutMs: 100, retryBaseMs: 1 });
 const collect = async (stream: AsyncIterable<string>) => {
   let result = "";
@@ -35,7 +39,8 @@ it("keeps all mock capabilities deterministic and selects mixed adapters", async
   ) as typeof fetch;
   const mixed = createProviders(parseEnv({ PROVIDER_WEATHER: "wttr" }), fetcher);
   expect(await mixed.weather.current("Rome")).toBe("Sunny");
-  expect(await mixed.places.find("Rome")).toEqual(await mockProviders.places.find("Rome"));
+  // Places default to the built-in catalog, which needs no network.
+  expect(await mixed.places.find("Rome")).toEqual(await catalogPlaces.find("Rome"));
   expect(() => parseEnv({ PROVIDER_EVENTS: "ticketmaster" })).toThrow("TICKETMASTER_API_KEY");
   expect(() => parseEnv({ PROVIDER_LLM: "openai" })).toThrow("OPENAI_API_KEY");
   expect(() => parseEnv({ PROVIDER_LLM: "anthropic" })).toThrow("ANTHROPIC_API_KEY");
@@ -50,11 +55,14 @@ it("validates weather, places and events through injected HTTP transports", asyn
     await createWttrWeather("https://wttr.test", transport(wttrFetch)).current("New York")
   ).toBe("Clear");
   const overpassFetch = vi.fn(async (_url: string, init?: RequestInit) => {
-    expect(String(init?.body)).toContain("New+York");
+    // Searches around the geocoded center, not by a name that other towns share.
+    expect(decodeURIComponent(String(init?.body))).toContain("around:5000,40.7,-74");
     return json({ elements: [{ tags: { name: "City Museum", tourism: "attraction" } }] });
   }) as typeof fetch;
   expect(
-    await createOverpassPlaces("https://overpass.test", transport(overpassFetch)).find("New York")
+    await createOverpassPlaces("https://overpass.test", here, transport(overpassFetch)).find(
+      "New York"
+    )
   ).toEqual([{ name: "City Museum", category: "attraction" }]);
   const ticketFetch = vi.fn(async (url: string) => {
     expect(url).toContain("apikey=local-key");
@@ -95,6 +103,7 @@ it("filters invalid vendor items after validating collection envelopes", async (
   const place = (elements: unknown) =>
     createOverpassPlaces(
       "https://overpass.test",
+      here,
       transport(async () => json({ elements }))
     );
   const validEvent = { name: "E".repeat(121), dates: { start: { localDate: "2026-10-02" } } };
@@ -422,8 +431,11 @@ it("fails a selected provider clearly instead of answering from a mock", async (
     const ideas = await gatherIdeas(selected(fetcher), "Rome", ["food"], undefined, (error) =>
       degraded.push(error)
     );
-    expect(ideas, name).toEqual(["Explore food in Rome", "Walk around Rome"]);
-    expect(degraded.map((error) => error.provider)).toContain("places");
+    // Places fall back to the built-in catalog; the other failed sources are left out.
+    const visits = (await catalogPlaces.find("Rome")).map((place) => `Visit ${place.name}`);
+    expect(ideas, name).toEqual(["Explore food in Rome", ...visits, "Walk around Rome"]);
+    expect(degraded.map((error) => error.provider)).toContain("weather");
+    expect(degraded.map((error) => error.provider)).not.toContain("places");
     if (name !== "invalid payload")
       expect(
         degraded.every((error) => error.code === code),
@@ -532,4 +544,92 @@ it("streams a degraded note and still saves the trip when the LLM fails", async 
   expect(notes.join("")).toContain("Planning notes unavailable; planning without it.");
   expect(saved).toHaveLength(1);
   expect(JSON.stringify(saved)).not.toContain("half a note");
+});
+
+it("geocodes through Wikipedia and ranks nearby articles by readership", async () => {
+  const urls: URL[] = [];
+  const fetcher = vi.fn(async (url: string) => {
+    const parsed = new URL(url);
+    urls.push(parsed);
+    if (parsed.searchParams.get("prop") === "coordinates")
+      return json({
+        query: { pages: [{ title: "Lisbon", coordinates: [{ lat: 38.72, lon: -9.14 }] }] },
+      });
+    return json({
+      query: {
+        pages: [
+          { title: "Rua Augusta", pageviews: { a: 10, b: null } },
+          { title: "Lisbon", pageviews: { a: 9000 } },
+          { title: "Belém Tower", description: "Fortified tower in Lisbon", pageviews: { a: 500 } },
+        ],
+      },
+    });
+  }) as typeof fetch;
+  const geocoder = createWikipediaGeocoder("https://wiki.test/api.php", transport(fetcher));
+  const places = createWikipediaPlaces("https://wiki.test/api.php", geocoder, transport(fetcher));
+  expect(await places.find("Lisbon")).toEqual([
+    { name: "Belém Tower", category: "Fortified tower in Lisbon" },
+    { name: "Rua Augusta", category: "landmark" },
+  ]);
+  expect(urls[1]?.searchParams.get("ggscoord")).toBe("38.72|-9.14");
+  const nowhere = createWikipediaGeocoder(
+    "https://wiki.test/api.php",
+    transport(async () => json({ query: { pages: [{ title: "Springfield" }] } }))
+  );
+  expect(await nowhere.locate("Springfield")).toBeNull();
+  expect(
+    await createWikipediaPlaces("https://wiki.test/api.php", nowhere, transport(fetcher)).find(
+      "Springfield"
+    )
+  ).toEqual([]);
+});
+
+it("finds catalog places by alias, accents and case", async () => {
+  expect(await catalogPlaces.find(" lisboa ")).toEqual(await catalogPlaces.find("Lisbon"));
+  expect((await catalogPlaces.find("Lisbon"))[0]).toEqual({
+    name: "Belém Tower",
+    category: "monument",
+  });
+  expect(await catalogPlaces.find("Praha")).toEqual(await catalogPlaces.find("prague"));
+  expect(await catalogPlaces.find("Springfield")).toEqual([]);
+});
+
+it("caches, opens the circuit after a failure, and falls back to the catalog", async () => {
+  let calls = 0;
+  const flaky = {
+    async find() {
+      calls++;
+      throw new ProviderError("unavailable");
+    },
+  };
+  const breaker = guarded(flaky, 60_000);
+  await expect(breaker.find("Rome")).rejects.toMatchObject({ code: "unavailable" });
+  await expect(breaker.find("Rome")).rejects.toMatchObject({ reason: "circuit_open" });
+  expect(calls).toBe(1);
+  let hits = 0;
+  const counted = cached({ find: async () => (hits++, [{ name: "A", category: "b" }]) });
+  await counted.find("Rome");
+  await counted.find(" rome ");
+  expect(hits).toBe(1);
+  const fallbacks: ProviderError[] = [];
+  const places = resilientPlaces("wikipedia", flaky, catalogPlaces, (error) =>
+    fallbacks.push(error)
+  );
+  expect(await places.find("Rome")).toEqual(await catalogPlaces.find("Rome"));
+  expect(fallbacks[0]).toMatchObject({ code: "unavailable", source: "wikipedia" });
+  const cancelled = resilientPlaces(
+    "wikipedia",
+    { find: async () => Promise.reject(new ProviderError("cancelled")) },
+    catalogPlaces
+  );
+  await expect(cancelled.find("Rome")).rejects.toMatchObject({ code: "cancelled" });
+});
+
+it("uses the catalog when a network source finds nothing", async () => {
+  const fallbacks: ProviderError[] = [];
+  const empty = resilientPlaces("wikipedia", { find: async () => [] }, catalogPlaces, (error) =>
+    fallbacks.push(error)
+  );
+  expect(await empty.find("Rome")).toEqual(await catalogPlaces.find("Rome"));
+  expect(fallbacks).toEqual([]);
 });

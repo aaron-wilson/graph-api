@@ -56,7 +56,7 @@ it("validates selected providers, models and endpoints without echoing values", 
       "OPENAI_BASE_URL",
     ],
     [{ WTTR_URL: "https://user:PRIVATE_KEY_SENTINEL@wttr.example" }, "WTTR_URL"],
-    [{ OVERPASS_URL: "ftp://overpass.example/PRIVATE_KEY_SENTINEL" }, "OVERPASS_URL"],
+    [{ PLACES_URL: "ftp://places.example/PRIVATE_KEY_SENTINEL" }, "PLACES_URL"],
     [{ PROVIDER_WEATHER: "PRIVATE_KEY_SENTINEL" }, "PROVIDER_WEATHER"],
     [
       {
@@ -92,7 +92,7 @@ it("summarizes selections without keys, endpoints or identifiers", () => {
   expect(summarizeConfig(parseEnv({}))).toEqual({
     auth: "demo",
     weather: "mock",
-    places: "mock",
+    places: "catalog",
     events: "mock",
     llm: "mock",
     model: "none",

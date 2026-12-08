@@ -298,7 +298,7 @@ it("creates, lists and reads planned trips through REST", async () => {
   expect(trip.days.map((day) => day.date)).toEqual(["2026-10-01", "2026-10-02"]);
   expect(trip.days[0]?.activities.map((activity) => activity.title)).toEqual([
     "Explore food in Lisbon",
-    "Visit Central Lisbon Museum",
+    "Visit Belém Tower",
   ]);
   const listed = await gql("{ trips(first: 10) { items { id city } nextCursor } }");
   expect(listed.data?.trips).toMatchObject({

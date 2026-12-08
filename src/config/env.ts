@@ -45,11 +45,12 @@ const schema = z.object({
     }, "must be an origin")
     .default("http://localhost:3001"),
   PROVIDER_WEATHER: z.enum(["mock", "wttr"]).default("mock"),
-  PROVIDER_PLACES: z.enum(["mock", "overpass"]).default("mock"),
+  PROVIDER_PLACES: z.enum(["catalog", "mock", "wikipedia", "overpass"]).default("catalog"),
   PROVIDER_EVENTS: z.enum(["mock", "ticketmaster"]).default("mock"),
   PROVIDER_LLM: z.enum(["mock", "openai", "anthropic"]).default("mock"),
   WTTR_URL: vendorUrl.default("https://wttr.in"),
-  OVERPASS_URL: vendorUrl.default("https://overpass-api.de/api/interpreter"),
+  /** Endpoint for a network places source; blank uses that source's public service. */
+  PLACES_URL: vendorUrl.optional(),
   TICKETMASTER_URL: vendorUrl.default("https://app.ticketmaster.com/discovery/v2/events.json"),
   TICKETMASTER_API_KEY: z.string().min(1).optional(),
   OPENAI_API_KEY: z.string().min(1).optional(),
@@ -122,7 +123,7 @@ export function parseEnv(input: Record<string, string | undefined>) {
     providerEvents: result.data.PROVIDER_EVENTS,
     providerLlm: result.data.PROVIDER_LLM,
     wttrUrl: result.data.WTTR_URL,
-    overpassUrl: result.data.OVERPASS_URL,
+    placesUrl: result.data.PLACES_URL,
     ticketmasterUrl: result.data.TICKETMASTER_URL,
     ticketmasterApiKey: result.data.TICKETMASTER_API_KEY,
     openaiApiKey: result.data.OPENAI_API_KEY,

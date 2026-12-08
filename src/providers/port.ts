@@ -14,8 +14,18 @@ export const promptSchema = z.string().trim().min(1).max(4000);
 export interface WeatherProvider {
   current(city: string, signal?: AbortSignal): Promise<string>;
 }
+export type Place = z.infer<typeof placeSchema>;
+/** Points of interest for a city: named places worth visiting, best first. */
 export interface PlacesProvider {
-  find(city: string, signal?: AbortSignal): Promise<z.infer<typeof placeSchema>[]>;
+  find(city: string, signal?: AbortSignal): Promise<Place[]>;
+}
+export interface Coordinates {
+  lat: number;
+  lon: number;
+}
+/** Resolves a city name to the coordinates of its best-known match, or null if none. */
+export interface Geocoder {
+  locate(city: string, signal?: AbortSignal): Promise<Coordinates | null>;
 }
 export interface EventsProvider {
   find(city: string, signal?: AbortSignal): Promise<z.infer<typeof eventSchema>[]>;
@@ -49,6 +59,8 @@ export class ProviderError extends Error {
   attempts?: number;
   /** The network error code, such as ENOTFOUND, when no response arrived. */
   network?: string;
-  /** Why a response was rejected: too_large, not_json or wrong_shape. */
-  reason?: "too_large" | "not_json" | "wrong_shape";
+  /** Why a response was rejected (too_large, not_json, wrong_shape) or not sent (circuit_open). */
+  reason?: "too_large" | "not_json" | "wrong_shape" | "circuit_open";
+  /** Which adapter failed when a capability has several, such as "wikipedia" for places. */
+  source?: string;
 }

@@ -27,6 +27,7 @@ function failureFields(error: ProviderError) {
   return {
     classification: error.code,
     provider: error.provider ?? "unknown",
+    ...(error.source === undefined ? {} : { source: error.source }),
     ...(error.status === undefined ? {} : { status: error.status }),
     ...(error.attempts === undefined ? {} : { attempts: error.attempts }),
     ...(error.network === undefined ? {} : { network: error.network }),
@@ -52,7 +53,13 @@ export function createApp(config: ReturnType<typeof parseEnv>, deps: Partial<App
     schema: tripSchema,
     context: createContextFactory({
       auth,
-      providers: deps.providers ?? createProviders(config),
+      providers:
+        deps.providers ??
+        createProviders(config, fetch, {
+          // The catalog answered instead; the plan has fewer places, not a failure.
+          onFallback: (error) =>
+            log("warn", "provider_fallback", { ...failureFields(error), provider: "places" }),
+        }),
       restUrl: config.restUrl,
       restTimeoutMs: config.restTimeoutMs,
       restFetch: deps.restFetch ?? fetch,
