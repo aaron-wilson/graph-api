@@ -9,6 +9,42 @@ import { createApp } from "../../src/app.js";
 import { Unauthorized, type AuthPort } from "../../src/auth/port.js";
 import { parseEnv } from "../../src/config/env.js";
 import { mockProviders } from "../../src/providers/mock.js";
+import type { ModelEvent, PlanningModel } from "../../src/providers/port.js";
+
+/** A model that writes `notes`, then hands in a one-day plan whose first title is the notes. */
+function noting(
+  notes: string[],
+  wait: (signal?: AbortSignal) => Promise<void> = async () => undefined
+): PlanningModel {
+  return {
+    async *turn({ messages }, signal) {
+      await wait(signal);
+      if (signal?.aborted) return;
+      for (const text of notes) yield { type: "text", text } satisfies ModelEvent;
+      const first = messages[0];
+      const date =
+        first?.role === "user" ? /"date":"([0-9-]{10})"/.exec(first.text)?.[1] : undefined;
+      yield {
+        type: "tool_call",
+        call: {
+          id: "submit",
+          name: "submit_itinerary",
+          input: {
+            days: [
+              {
+                date,
+                activities: [
+                  { title: notes.join(""), reason: "Written by the test model." },
+                  { title: "Rest in a city park", reason: "Written by the test model." },
+                ],
+              },
+            ],
+          },
+        },
+      };
+    },
+  };
+}
 
 // Requires Bun and a sibling rest-api checkout with installed dependencies (or REST_API_DIR).
 const restDir = process.env.REST_API_DIR ?? resolve(import.meta.dirname, "../../../rest-api");
@@ -72,15 +108,8 @@ it("streams ordered generation chunks and persists the completed trip", async ()
       restFetch: countingFetch,
       providers: {
         ...mockProviders,
-        llm: {
-          async *stream(_prompt, signal) {
-            // No delay: chunks emitted before the first subscriber must still reach it.
-            for (const chunk of ["First ", "second"]) {
-              if (signal?.aborted) return;
-              yield chunk;
-            }
-          },
-        },
+        // No delay: notes emitted before the first subscriber must still reach it.
+        agent: noting(["First ", "second"]),
       },
     }
   );
@@ -157,9 +186,9 @@ it("reports fast completion and provider failure through authenticated SSE", asy
       restFetch: countingFetch,
       providers: {
         ...mockProviders,
-        llm: {
-          async *stream() {
-            yield "";
+        agent: {
+          // eslint-disable-next-line require-yield
+          async *turn() {
             throw new Error("vendor failed");
           },
         },
@@ -188,7 +217,7 @@ it("reports fast completion and provider failure through authenticated SSE", asy
 });
 
 it("cancels before the save and keeps a save that already started over HTTP/SSE", async () => {
-  let release = () => undefined;
+  let release: () => void = () => undefined;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
   });
@@ -208,12 +237,9 @@ it("cancels before the save and keeps a save that already started over HTTP/SSE"
       restFetch: gatedFetch,
       providers: {
         ...mockProviders,
-        llm: {
-          async *stream(_prompt, signal) {
-            while (hold && !signal?.aborted) await new Promise((resolve) => setTimeout(resolve, 5));
-            yield "Planned";
-          },
-        },
+        agent: noting(["Planned"], async (signal) => {
+          while (hold && !signal?.aborted) await new Promise((resolve) => setTimeout(resolve, 5));
+        }),
       },
     }
   );
@@ -266,7 +292,7 @@ async function gql(query: string, auth: string | null = "Bearer demo") {
   if (auth) call.set("Authorization", auth);
   const response = await call.send({ query });
   return response.body as {
-    data?: Record<string, never>;
+    data?: Record<string, unknown>;
     errors?: { message: string; extensions: { code: string } }[];
   };
 }

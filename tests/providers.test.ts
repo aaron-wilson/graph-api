@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { parseEnv } from "../src/config/env.js";
 import { createProviders } from "../src/providers/index.js";
-import { getJson, boundedStream } from "../src/providers/http.js";
+import { getJson } from "../src/providers/http.js";
 import { mockProviders } from "../src/providers/mock.js";
 import { ProviderError } from "../src/providers/port.js";
 import { createWttrWeather } from "../src/providers/wttr.js";
@@ -10,8 +10,6 @@ import { catalogPlaces } from "../src/providers/catalog.js";
 import { cached, guarded, resilientPlaces } from "../src/providers/places.js";
 import { createWikipediaGeocoder, createWikipediaPlaces } from "../src/providers/wikipedia.js";
 import { createTicketmasterEvents } from "../src/providers/ticketmaster.js";
-import { createOpenAiLlm } from "../src/providers/openai.js";
-import { createAnthropicLlm } from "../src/providers/anthropic.js";
 import { gatherIdeas } from "../src/trips/planner.js";
 import { z } from "zod";
 
@@ -20,11 +18,6 @@ const json = (value: unknown, status = 200) =>
 const here = { locate: async () => ({ lat: 40.7, lon: -74 }) };
 const trip = { start: "2026-10-01", end: "2026-10-03" };
 const transport = (fetcher: typeof fetch) => ({ fetch: fetcher, timeoutMs: 100, retryBaseMs: 1 });
-const collect = async (stream: AsyncIterable<string>) => {
-  let result = "";
-  for await (const chunk of stream) result += chunk;
-  return result;
-};
 
 it("keeps all mock capabilities deterministic and selects mixed adapters", async () => {
   expect(await mockProviders.weather.current("Rome")).toBe(
@@ -34,9 +27,6 @@ it("keeps all mock capabilities deterministic and selects mixed adapters", async
   expect(await mockProviders.events.find("Rome", trip)).toEqual([
     { name: "Live Music Night", date: trip.end },
   ]);
-  expect(await collect(mockProviders.llm.stream("Rome"))).toBe(
-    await collect(mockProviders.llm.stream("Rome"))
-  );
   const fetcher = vi.fn(async () =>
     json({ current_condition: [{ weatherDesc: [{ value: "Sunny" }] }] })
   ) as typeof fetch;
@@ -146,7 +136,7 @@ it("filters invalid vendor items after validating collection envelopes", async (
 
 it("retries body-read timeouts and preserves caller cancellation", async () => {
   const responses: Response[] = [];
-  const stalled = (_url: string, init?: RequestInit) => {
+  const stalled = async (_url: string | URL | Request, init?: RequestInit) => {
     const response = new Response(
       new ReadableStream({
         start(controller) {
@@ -157,21 +147,21 @@ it("retries body-read timeouts and preserves caller cancellation", async () => {
     responses.push(response);
     return response;
   };
-  const fetcher = vi.fn(async (url: string, init?: RequestInit) =>
+  const fetcher = vi.fn(async (url: string | URL | Request, init?: RequestInit) =>
     fetcher.mock.calls.length === 1 ? stalled(url, init) : json({ ok: true })
-  ) as typeof fetch;
+  );
   await expect(
     getJson({ fetch: fetcher, timeoutMs: 20 }, "https://test", z.object({ ok: z.boolean() }))
   ).resolves.toEqual({ ok: true });
   expect(fetcher).toHaveBeenCalledTimes(2);
-  const exhausted = vi.fn(stalled) as typeof fetch;
+  const exhausted = vi.fn(stalled);
   await expect(
     getJson({ fetch: exhausted, timeoutMs: 20 }, "https://test", z.object({}))
   ).rejects.toMatchObject({ code: "timeout" });
   expect(exhausted).toHaveBeenCalledTimes(3);
   const controller = new AbortController();
   const pending = getJson(
-    { fetch: stalled as typeof fetch, timeoutMs: 1000 },
+    { fetch: stalled, timeoutMs: 1000 },
     "https://test",
     z.object({}),
     {},
@@ -228,155 +218,6 @@ it("bounds retries, timeouts, cancellation and response size", async () => {
   await expect(
     getJson(transport(timeoutFetch), "https://test", z.object({}), {}, controller.signal)
   ).rejects.toMatchObject({ code: "cancelled" });
-  const large = async function* () {
-    yield "x".repeat(4001);
-  };
-  await expect(collect(boundedStream(large()))).rejects.toMatchObject({ code: "output_limit" });
-  await expect(collect(mockProviders.llm.stream("Rome", controller.signal))).rejects.toBeInstanceOf(
-    ProviderError
-  );
-});
-
-it("streams OpenAI and Anthropic SDK events through injected fetch", async () => {
-  const openaiFetch = vi.fn(
-    async () =>
-      new Response(
-        'data: {"type":"response.output_text.delta","delta":"Hello"}\n\ndata: [DONE]\n\n',
-        { headers: { "content-type": "text/event-stream" } }
-      )
-  ) as typeof fetch;
-  const openai = createOpenAiLlm({
-    apiKey: "local",
-    model: "test",
-    baseURL: "https://openai.test/v1",
-    timeoutMs: 1000,
-    deadlineMs: 5000,
-    fetch: openaiFetch,
-  });
-  expect(await collect(openai.stream("Rome"))).toBe("Hello");
-  const anthropicFetch = vi.fn(
-    async () =>
-      new Response(
-        'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hello"}}\n\nevent: message_stop\ndata: {"type":"message_stop"}\n\n',
-        { headers: { "content-type": "text/event-stream" } }
-      )
-  ) as typeof fetch;
-  const anthropic = createAnthropicLlm({
-    apiKey: "local",
-    model: "test",
-    baseURL: "https://anthropic.test",
-    timeoutMs: 1000,
-    deadlineMs: 5000,
-    fetch: anthropicFetch,
-  });
-  expect(await collect(anthropic.stream("Rome"))).toBe("Hello");
-  const controller = new AbortController();
-  const iterator = openai.stream("Rome", controller.signal)[Symbol.asyncIterator]();
-  expect((await iterator.next()).value).toBe("Hello");
-  controller.abort();
-  await expect(iterator.next()).rejects.toMatchObject({ code: "cancelled" });
-  const rateFetch = vi.fn(async () => new Response("busy", { status: 429 })) as typeof fetch;
-  const limited = createOpenAiLlm({
-    apiKey: "local",
-    model: "test",
-    baseURL: "https://openai.test/v1",
-    timeoutMs: 1000,
-    deadlineMs: 5000,
-    fetch: rateFetch,
-  });
-  await expect(collect(limited.stream("Rome"))).rejects.toMatchObject({ code: "rate_limit" });
-  const emptyFetch = vi.fn(
-    async () =>
-      new Response("data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } })
-  ) as typeof fetch;
-  const empty = createAnthropicLlm({
-    apiKey: "local",
-    model: "test",
-    baseURL: "https://anthropic.test",
-    timeoutMs: 1000,
-    deadlineMs: 5000,
-    fetch: emptyFetch,
-  });
-  await expect(collect(empty.stream("Rome"))).rejects.toMatchObject({ code: "invalid_response" });
-});
-
-it("bounds LLM streams by first-token, idle and total deadlines", async () => {
-  // Emits `count` frames every `everyMs`, then `end`; a negative count never ends.
-  const paced =
-    (frame: (index: number) => string, end: string, count: number, everyMs: number): typeof fetch =>
-    async (_input, init) => {
-      const encoder = new TextEncoder();
-      let sent = 0;
-      let timer: ReturnType<typeof setInterval> | undefined;
-      const body = new ReadableStream<Uint8Array>({
-        start(controller) {
-          timer = setInterval(() => {
-            if (count < 0 || sent < count) controller.enqueue(encoder.encode(frame((sent += 1))));
-            else {
-              clearInterval(timer);
-              controller.enqueue(encoder.encode(end));
-              controller.close();
-            }
-          }, everyMs);
-          init?.signal?.addEventListener("abort", () => {
-            clearInterval(timer);
-            controller.error(init.signal?.reason);
-          });
-        },
-        cancel: () => clearInterval(timer),
-      });
-      return new Response(body, { headers: { "content-type": "text/event-stream" } });
-    };
-  const vendors = [
-    (fetcher: typeof fetch, deadlineMs = 2000) =>
-      createOpenAiLlm({
-        apiKey: "local",
-        model: "test",
-        baseURL: "https://openai.test/v1",
-        timeoutMs: 150,
-        deadlineMs,
-        fetch: fetcher,
-      }),
-    (fetcher: typeof fetch, deadlineMs = 2000) =>
-      createAnthropicLlm({
-        apiKey: "local",
-        model: "test",
-        baseURL: "https://anthropic.test",
-        timeoutMs: 150,
-        deadlineMs,
-        fetch: fetcher,
-      }),
-  ];
-  const frames = [
-    [
-      (index: number) => `data: {"type":"response.output_text.delta","delta":"w${index} "}\n\n`,
-      "data: [DONE]\n\n",
-    ],
-    [
-      (index: number) =>
-        `event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"w${index} "}}\n\n`,
-      'event: message_stop\ndata: {"type":"message_stop"}\n\n',
-    ],
-  ] as const;
-  for (const [index, create] of vendors.entries()) {
-    const [frame, end] = frames[index] ?? frames[0];
-    // Twelve chunks 40 ms apart outlast the 150 ms step timeout but never stall.
-    const steady = await collect(create(paced(frame, end, 12, 40)).stream("Rome"));
-    expect(steady.trim().split(" ")).toHaveLength(12);
-    await expect(collect(create(paced(frame, end, 1, 400)).stream("Rome"))).rejects.toMatchObject({
-      code: "timeout",
-    });
-    await expect(
-      collect(create(paced(frame, end, -1, 40), 400).stream("Rome"))
-    ).rejects.toMatchObject({ code: "timeout" });
-    const controller = new AbortController();
-    const iterator = create(paced(frame, end, -1, 40))
-      .stream("Rome", controller.signal)
-      [Symbol.asyncIterator]();
-    expect((await iterator.next()).value).toBe("w1 ");
-    controller.abort();
-    await expect(iterator.next()).rejects.toMatchObject({ code: "cancelled" });
-  }
 });
 
 it("fails a selected provider clearly instead of answering from a mock", async () => {
@@ -521,55 +362,6 @@ it("plans without failed enrichments and stops only on cancellation", async () =
       trip
     )
   ).rejects.toBe(bug);
-});
-
-it("streams a degraded note and still saves the trip when the LLM fails", async () => {
-  const { createTripService } = await import("../src/trips/service.js");
-  type Rest = Parameters<typeof createTripService>[0]["rest"];
-  const saved: unknown[] = [];
-  const rest = {
-    create: async (body: { days: unknown[] }) => {
-      saved.push(body);
-      return { id: "00000000-0000-4000-8000-000000000009", ...body };
-    },
-  } as unknown as Rest;
-  const degraded: string[] = [];
-  const service = createTripService({
-    rest,
-    principal: { id: "owner" },
-    providers: {
-      ...mockProviders,
-      places: {
-        find: async () => {
-          throw new ProviderError("unavailable");
-        },
-      },
-      llm: {
-        stream: async function* () {
-          yield "half a note";
-          throw new ProviderError("timeout");
-        },
-      },
-    },
-    onDegraded: (error) => degraded.push(`${error.provider}:${error.code}`),
-  });
-  const notes: string[] = [];
-  await service.generateCreate(
-    {
-      city: "Lisbon",
-      startDate: "2030-01-01",
-      dayCount: 1,
-      preferences: { interests: ["food"], pace: "balanced" },
-    },
-    (chunk) => notes.push(chunk),
-    new AbortController().signal,
-    () => undefined
-  );
-  expect(degraded).toEqual(["places:unavailable", "llm:timeout"]);
-  expect(notes.join("")).toContain("Places unavailable; planning without it.");
-  expect(notes.join("")).toContain("Planning notes unavailable; planning without it.");
-  expect(saved).toHaveLength(1);
-  expect(JSON.stringify(saved)).not.toContain("half a note");
 });
 
 it("geocodes through Wikipedia and ranks nearby articles by readership", async () => {

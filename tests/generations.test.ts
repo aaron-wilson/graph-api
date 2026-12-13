@@ -7,7 +7,7 @@ const saved = { id: "00000000-0000-4000-8000-000000000001" };
 
 it("replays ordered events, isolates owners and reports interrupted jobs after restart", async () => {
   const manager = createGenerationManager();
-  let release = () => undefined;
+  let release: () => void = () => undefined;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
   });
@@ -79,7 +79,7 @@ it("counts only running jobs toward capacity and caps each owner", async () => {
 
 it("ends a committing job with its save and cancels work before the write", async () => {
   const manager = createGenerationManager();
-  let release = () => undefined;
+  let release: () => void = () => undefined;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
   });
@@ -115,7 +115,7 @@ it("ends a committing job with its save and cancels work before the write", asyn
 
 it("sends accumulated text to subscribers that replay cannot serve", async () => {
   const manager = createGenerationManager();
-  let release = () => undefined;
+  let release: () => void = () => undefined;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
   });

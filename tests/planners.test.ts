@@ -421,3 +421,171 @@ for (const vendor of ["anthropic", "openai"] as const) {
     await expect(result).rejects.toMatchObject({ code: "cancelled" });
   });
 }
+
+/** Emits `head`, then `count` frames every `everyMs`, then `end`; a negative count never ends. */
+const paced =
+  (
+    head: string,
+    frame: (index: number) => string,
+    end: string,
+    count: number,
+    everyMs: number
+  ): typeof fetch =>
+  async (_input, init) => {
+    const encoder = new TextEncoder();
+    let sent = 0;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode(head));
+        timer = setInterval(() => {
+          if (count < 0 || sent < count) controller.enqueue(encoder.encode(frame((sent += 1))));
+          else {
+            clearInterval(timer);
+            controller.enqueue(encoder.encode(end));
+            controller.close();
+          }
+        }, everyMs);
+        init?.signal?.addEventListener("abort", () => {
+          clearInterval(timer);
+          controller.error(init.signal?.reason);
+        });
+      },
+      cancel: () => clearInterval(timer),
+    });
+    return new Response(body, { headers: { "content-type": "text/event-stream" } });
+  };
+const frame = (event: string, data: unknown) =>
+  `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+/** The same text turn in each vendor's wire format, split so deltas can be paced. */
+const textTurns = {
+  anthropic: {
+    head:
+      frame("message_start", {
+        type: "message_start",
+        message: {
+          id: "msg_1",
+          type: "message",
+          role: "assistant",
+          model: "test",
+          content: [],
+          stop_reason: null,
+          stop_sequence: null,
+          usage: { input_tokens: 1, output_tokens: 0 },
+        },
+      }) +
+      frame("content_block_start", {
+        type: "content_block_start",
+        index: 0,
+        content_block: { type: "text", text: "" },
+      }),
+    delta: (index: number) =>
+      frame("content_block_delta", {
+        type: "content_block_delta",
+        index: 0,
+        delta: { type: "text_delta", text: `w${index} ` },
+      }),
+    end:
+      frame("content_block_stop", { type: "content_block_stop", index: 0 }) +
+      frame("message_delta", {
+        type: "message_delta",
+        delta: { stop_reason: "end_turn", stop_sequence: null },
+        usage: { output_tokens: 1 },
+      }) +
+      frame("message_stop", { type: "message_stop" }),
+  },
+  openai: (() => {
+    const message = {
+      id: "msg_1",
+      type: "message",
+      role: "assistant",
+      status: "completed",
+      content: [{ type: "output_text", text: "", annotations: [] }],
+    };
+    const response = (status: string, output: unknown[]) => ({
+      id: "resp_1",
+      object: "response",
+      created_at: 0,
+      model: "test",
+      status,
+      output,
+      error: null,
+      incomplete_details: null,
+    });
+    return {
+      head:
+        frame("response.created", {
+          type: "response.created",
+          response: response("in_progress", []),
+        }) +
+        frame("response.output_item.added", {
+          type: "response.output_item.added",
+          output_index: 0,
+          item: message,
+        }),
+      delta: (index: number) =>
+        frame("response.output_text.delta", {
+          type: "response.output_text.delta",
+          output_index: 0,
+          content_index: 0,
+          item_id: "msg_1",
+          delta: `w${index} `,
+        }),
+      end:
+        frame("response.output_item.done", {
+          type: "response.output_item.done",
+          output_index: 0,
+          item: message,
+        }) +
+        frame("response.completed", {
+          type: "response.completed",
+          response: response("completed", [message]),
+        }),
+    };
+  })(),
+};
+
+it("bounds each planner turn by first-token, idle and total deadlines", async () => {
+  const request = {
+    system: "s",
+    messages: [{ role: "user" as const, text: "t" }],
+    tools: [],
+    maxOutputTokens: 10,
+  };
+  const texts = async (model: PlanningModel, signal?: AbortSignal) => {
+    let joined = "";
+    for await (const event of model.turn(request, signal))
+      if (event.type === "text") joined += event.text;
+    return joined;
+  };
+  for (const vendor of ["anthropic", "openai"] as const) {
+    const { head, delta, end } = textTurns[vendor];
+    const create = (fetcher: typeof fetch, deadlineMs = 2000) =>
+      (vendor === "anthropic" ? createAnthropicPlanner : createOpenAiPlanner)({
+        apiKey: KEY,
+        model: "test",
+        baseURL: vendor === "anthropic" ? "https://anthropic.test" : "https://openai.test/v1",
+        timeoutMs: 150,
+        deadlineMs,
+        fetch: fetcher,
+      });
+    // Twelve deltas 40 ms apart outlast the 150 ms step timeout but never stall.
+    const steady = await texts(create(paced(head, delta, end, 12, 40)));
+    expect(steady.trim().split(" "), vendor).toHaveLength(12);
+    await expect(texts(create(paced(head, delta, end, 1, 400))), vendor).rejects.toMatchObject({
+      code: "timeout",
+    });
+    await expect(texts(create(paced(head, delta, end, -1, 40), 400)), vendor).rejects.toMatchObject(
+      {
+        code: "timeout",
+      }
+    );
+    const controller = new AbortController();
+    const iterator = create(paced(head, delta, end, -1, 40))
+      .turn(request, controller.signal)
+      [Symbol.asyncIterator]();
+    expect((await iterator.next()).value, vendor).toEqual({ type: "text", text: "w1 " });
+    controller.abort();
+    await expect(iterator.next(), vendor).rejects.toMatchObject({ code: "cancelled" });
+  }
+});

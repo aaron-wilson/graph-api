@@ -10,7 +10,6 @@ import { createTripLoader, type TripLoader } from "./loader.js";
 import {
   ACTIVITIES_PER_DAY,
   daysRange,
-  degradable,
   gatherIdeas,
   planDays,
   refineDays,
@@ -20,7 +19,6 @@ import {
   type Ideas,
   type Lookups,
 } from "./planner.js";
-import { observed } from "../otel/operations.js";
 
 const id = z.uuid();
 const version = z.number().int().positive();
@@ -120,7 +118,6 @@ const sourceLabels: Record<string, string> = {
   weather: "Weather",
   places: "Places",
   events: "Events",
-  llm: "Planning notes",
 };
 
 export function createTripService({
@@ -147,43 +144,9 @@ export function createTripService({
     if (!trip) throw new TripNotFound();
     return trip;
   }
-  async function generatedIdeas(
-    city: string,
-    interests: readonly string[],
-    dates: DateRange,
-    emit: (chunk: string) => void,
-    generationSignal: AbortSignal
-  ): Promise<Ideas> {
-    // Tell the planner's reader what was left out, in the same stream as its notes.
-    const degraded = (error: ProviderError) => {
-      onDegraded(error);
-      const label = sourceLabels[error.provider ?? ""] ?? "A source";
-      emit(`${label} unavailable; planning without it.\n`);
-    };
-    const ideas = await gatherIdeas(providers, city, interests, dates, generationSignal, degraded);
-    const chunks: string[] = [];
-    try {
-      await observed("provider.llm", async () => {
-        for await (const chunk of providers.llm.stream(
-          `Plan activities in ${city} for ${interests.join(", ")}`,
-          generationSignal
-        )) {
-          chunks.push(chunk);
-          emit(chunk);
-        }
-      });
-    } catch (error) {
-      if (!degradable(error, generationSignal)) throw error;
-      // A half-written note is not a title; the itinerary stands on the other sources.
-      chunks.length = 0;
-      degraded(error);
-    }
-    const title = chunks.join("").trim().slice(0, 120);
-    return title ? { ...ideas, open: [title, ...ideas.open] } : ideas;
-  }
   /**
-   * Plans with the agent when one is configured. It returns the agent's days, or the ideas for
-   * the standard plan when there is no agent or its run fell back.
+   * Plans with the agent. It returns the agent's days, or the ideas for the standard plan when
+   * the run fell back.
    */
   async function generated(
     brief: PlanningBrief,
@@ -191,11 +154,6 @@ export function createTripService({
     emit: (chunk: string) => void,
     generationSignal: AbortSignal
   ): Promise<{ planned: PlannedDay[] } | { ideas: Ideas }> {
-    const { agent } = providers;
-    if (!agent)
-      return {
-        ideas: await generatedIdeas(brief.city, brief.interests, dates, emit, generationSignal),
-      };
     const lookups = sharedLookups(providers);
     let atLineStart = true;
     const say = (text: string, ownLine = false) => {
@@ -214,7 +172,12 @@ export function createTripService({
     };
     try {
       const run = await runPlanningAgent(
-        { model: agent, providers: lookups, deadlineMs: agentDeadlineMs, onDegraded: degraded },
+        {
+          model: providers.agent,
+          providers: lookups,
+          deadlineMs: agentDeadlineMs,
+          onDegraded: degraded,
+        },
         brief,
         (event) => {
           if (event.type === "note") say(event.text);

@@ -1,6 +1,6 @@
 import type { parseEnv } from "../config/env.js";
-import { createAnthropicLlm, createAnthropicPlanner } from "./anthropic.js";
-import { createOpenAiLlm, createOpenAiPlanner } from "./openai.js";
+import { createAnthropicPlanner } from "./anthropic.js";
+import { createOpenAiPlanner } from "./openai.js";
 import { catalogPlaces } from "./catalog.js";
 import { createOverpassPlaces, defaultOverpassUrl } from "./overpass.js";
 import { resilientPlaces } from "./places.js";
@@ -46,26 +46,6 @@ export function createProviders(
             transport
           )
         : mockProviders.events,
-    llm:
-      config.providerLlm === "openai"
-        ? createOpenAiLlm({
-            apiKey: config.openaiApiKey ?? "",
-            model: config.openaiModel ?? "",
-            baseURL: config.openaiBaseUrl,
-            timeoutMs: config.providerTimeoutMs,
-            deadlineMs: config.providerStreamDeadlineMs,
-            fetch: transportFetch,
-          })
-        : config.providerLlm === "anthropic"
-          ? createAnthropicLlm({
-              apiKey: config.anthropicApiKey ?? "",
-              model: config.anthropicModel ?? "",
-              baseURL: config.anthropicBaseUrl,
-              timeoutMs: config.providerTimeoutMs,
-              deadlineMs: config.providerStreamDeadlineMs,
-              fetch: transportFetch,
-            })
-          : mockProviders.llm,
     agent: selectPlanner(config, transportFetch),
   };
 }

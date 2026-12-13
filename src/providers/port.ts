@@ -10,7 +10,6 @@ export const eventSchema = z.object({
   name: z.string().trim().min(1).max(120),
   date: z.iso.date(),
 });
-export const promptSchema = z.string().trim().min(1).max(4000);
 export interface WeatherProvider {
   current(city: string, signal?: AbortSignal): Promise<string>;
 }
@@ -38,9 +37,6 @@ export interface EventsProvider {
   find(city: string, dates: DateRange, signal?: AbortSignal): Promise<CityEvent[]>;
 }
 export const inRange = (date: string, { start, end }: DateRange) => date >= start && date <= end;
-export interface LlmProvider {
-  stream(prompt: string, signal?: AbortSignal): AsyncIterable<string>;
-}
 /** A tool the planning model may call. `input` is the single source of its JSON Schema. */
 export interface AgentTool {
   name: string;
@@ -94,9 +90,8 @@ export interface PlanningProviders {
   weather: WeatherProvider;
   places: PlacesProvider;
   events: EventsProvider;
-  llm: LlmProvider;
-  /** Plans with tools when present; without it the planner uses `llm` for notes only. */
-  agent?: PlanningModel;
+  /** The model that plans with the three lookups as tools. */
+  agent: PlanningModel;
 }
 export class ProviderError extends Error {
   constructor(

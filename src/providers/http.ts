@@ -175,18 +175,3 @@ export function streamWatchdog(stepMs: number, deadlineMs: number, signal?: Abor
     },
   };
 }
-export async function* boundedStream(source: AsyncIterable<string>, signal?: AbortSignal) {
-  let length = 0;
-  try {
-    for await (const chunk of source) {
-      if (signal?.aborted) throw new ProviderError("cancelled");
-      length += chunk.length;
-      if (length > 4000) throw new ProviderError("output_limit");
-      yield chunk;
-    }
-    if (signal?.aborted) throw new ProviderError("cancelled");
-    if (length === 0) throw new ProviderError("invalid_response");
-  } catch (error) {
-    throw classify(error, signal);
-  }
-}
