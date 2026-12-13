@@ -24,7 +24,7 @@
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "packageManager": "pnpm@11.29.0",
   "devDependencies": {
     "@commitlint/config-conventional": "^21.3.0",
