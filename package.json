@@ -13,7 +13,7 @@
     "start": "node dist/src/bootstrap.js",
     "test": "vitest run --exclude 'tests/stack/**'",
     "test:watch": "vitest tests",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --project tsconfig.test.json",
     "test:integration": "vitest run tests/stack",
     "codegen": "graphql-codegen --config codegen.ts",
     "codegen:check": "graphql-codegen --config codegen.ts --check",

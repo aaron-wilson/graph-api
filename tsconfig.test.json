@@ -1,0 +1,7 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "noEmit": true },
+  "include": ["src", "tests"],
+  // Runs under Bun inside the operator-only stack test, not under Node.
+  "exclude": ["tests/stack/rest-server.ts"]
+}
