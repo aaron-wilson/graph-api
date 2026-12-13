@@ -26,8 +26,8 @@ function publicShape(error: Error): [message: string, code: string] | null {
  */
 export function toPublicError(error: unknown): GraphQLError | null {
   if (!(error instanceof GraphQLError)) return null;
-  const cause = error.originalError;
-  if (!cause) return null;
+  const cause = error.cause;
+  if (!(cause instanceof Error)) return null;
   const shape = publicShape(cause);
   if (!shape) return null;
   return new GraphQLError(shape[0], {
@@ -52,7 +52,7 @@ export function createErrorMask(onInternal: () => void = () => undefined) {
   return (error: unknown, message: string): Error => {
     const visible = toPublicError(error);
     if (visible) return visible;
-    if (error instanceof GraphQLError && !error.originalError) return error;
+    if (error instanceof GraphQLError && !error.cause) return error;
     onInternal();
     return new GraphQLError(message, {
       nodes: error instanceof GraphQLError ? (error.nodes ?? null) : null,

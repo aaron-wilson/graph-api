@@ -9,7 +9,7 @@ const schema = z.object({
   PLATFORM_REGION: z.string().regex(/^[a-z]{2}-[a-z]+-\d$/),
   PLATFORM_ENV: z.string().regex(/^[a-z][a-z0-9-]{0,14}$/),
   PLATFORM_AVAILABILITY_ZONES: z.string(),
-  PLATFORM_SITE_ORIGIN: z.string().url(),
+  PLATFORM_SITE_ORIGIN: z.url(),
   API_IMAGE_TAG: z.string().regex(/^[a-f0-9]{40}$/),
   API_WEATHER_PROVIDER: selector(["mock", "wttr"]),
   API_PLACES_PROVIDER: selector(["mock", "wikipedia", "overpass"]),
@@ -18,7 +18,7 @@ const schema = z.object({
   /** Optional operator contact for the vendor User-Agent; graph validates its shape. */
   API_PROVIDER_CONTACT: z.preprocess(blankAsUnset, z.string().max(200).optional()),
   /** Optional endpoint for a network places source; graph validates it. */
-  API_PLACES_URL: z.preprocess(blankAsUnset, z.string().url().max(300).optional()),
+  API_PLACES_URL: z.preprocess(blankAsUnset, z.url().max(300).optional()),
   API_LLM_MODEL: z.preprocess(
     blankAsUnset,
     z

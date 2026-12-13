@@ -101,7 +101,7 @@ export function createRestClient(
   timeoutMs: number,
   transport: typeof fetch = fetch
 ) {
-  async function call<T extends z.ZodTypeAny>(
+  async function call<T extends z.ZodType>(
     path: string,
     schema: T,
     init: { method?: string; body?: unknown; anonymous?: boolean } = {}

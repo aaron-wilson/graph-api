@@ -58,7 +58,7 @@ export interface RefinePlan {
   preferences: CreatePlan["preferences"];
 }
 
-function parse<T extends z.ZodTypeAny>(schema: T, input: unknown): z.infer<T> {
+function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {
   const result = schema.safeParse(input);
   if (!result.success) throw new InvalidInput("Invalid input");
   return result.data;

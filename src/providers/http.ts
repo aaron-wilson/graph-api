@@ -92,7 +92,7 @@ async function boundedText(response: Response, maxBytes = 200_000) {
   }
   return new TextDecoder().decode(merged);
 }
-export async function getJson<T extends z.ZodTypeAny>(
+export async function getJson<T extends z.ZodType>(
   transport: HttpTransport,
   url: string,
   schema: T,
