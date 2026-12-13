@@ -46,14 +46,18 @@ export function invalidToken() {
 /**
  * Keeps request-level GraphQL errors (parse, validation, invalid token), maps known service
  * errors, and masks every other resolver or context failure, including thrown GraphQLErrors.
+ * `onInternal` hears each masked failure once; client errors are expected and stay silent.
  */
-export function maskGraphError(error: unknown, message: string): Error {
-  const visible = toPublicError(error);
-  if (visible) return visible;
-  if (error instanceof GraphQLError && !error.originalError) return error;
-  return new GraphQLError(message, {
-    nodes: error instanceof GraphQLError ? (error.nodes ?? null) : null,
-    path: error instanceof GraphQLError ? (error.path ?? null) : null,
-    extensions: { code: "INTERNAL_SERVER_ERROR" },
-  });
+export function createErrorMask(onInternal: () => void = () => undefined) {
+  return (error: unknown, message: string): Error => {
+    const visible = toPublicError(error);
+    if (visible) return visible;
+    if (error instanceof GraphQLError && !error.originalError) return error;
+    onInternal();
+    return new GraphQLError(message, {
+      nodes: error instanceof GraphQLError ? (error.nodes ?? null) : null,
+      path: error instanceof GraphQLError ? (error.path ?? null) : null,
+      extensions: { code: "INTERNAL_SERVER_ERROR" },
+    });
+  };
 }

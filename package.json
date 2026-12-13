@@ -28,9 +28,9 @@
   "devDependencies": {
     "@commitlint/config-conventional": "^21.3.0",
     "@eslint/js": "^10.0.1",
-    "@graphql-codegen/cli": "^7.4.3",
-    "@graphql-codegen/typescript": "^6.1.0",
-    "@graphql-codegen/typescript-resolvers": "^6.1.0",
+    "@graphql-codegen/cli": "^8.0.0",
+    "@graphql-codegen/typescript": "^7.0.1",
+    "@graphql-codegen/typescript-resolvers": "^7.0.1",
     "@types/node": "^24.19.4",
     "@types/supertest": "^7.2.1",
     "commitlint": "^21.3.0",
@@ -58,8 +58,8 @@
     "aws-jwt-verify": "^5.1.0",
     "dataloader": "^2.2.3",
     "dotenv": "^17.2.2",
-    "graphql": "^16.11.0",
-    "graphql-yoga": "^5.15.1",
+    "graphql": "^17.1.0",
+    "graphql-yoga": "^6.2.0",
     "openai": "^5.20.0",
     "zod": "^3.25.76"
   }

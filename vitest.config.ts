@@ -1,8 +1,11 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 export default defineConfig({
   envDir: false,
-  // Node loads graphql's CommonJS entry for both the app and Yoga; Vite would otherwise pick its
-  // ESM build for app source, creating two graphql realms that reject each other's types.
-  resolve: { alias: [{ find: /^graphql$/, replacement: "graphql/index.js" }] },
+  // Vite resolves graphql's development build for app source while Node gives Yoga the standard
+  // one: two graphql realms that reject each other's types. Use the file Node resolves for both.
+  resolve: {
+    alias: [{ find: /^graphql$/, replacement: fileURLToPath(import.meta.resolve("graphql")) }],
+  },
   test: { include: ["tests/**/*.test.ts"] },
 });

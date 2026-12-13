@@ -1,11 +1,11 @@
 import { createServer } from "node:http";
-import { createYoga } from "graphql-yoga";
+import { createYoga, Logger } from "graphql-yoga";
 import type { parseEnv } from "./config/env.js";
 import { demoAuth } from "./auth/demo.js";
 import type { AuthPort } from "./auth/port.js";
 import { selectAuth } from "./auth/select.js";
 import { createContextFactory } from "./graphql/context.js";
-import { maskGraphError, toPublicError } from "./graphql/errors.js";
+import { createErrorMask } from "./graphql/errors.js";
 import { queryLimits } from "./graphql/limits.js";
 import { tripSchema } from "./graphql/schema.js";
 import { createProviders } from "./providers/index.js";
@@ -77,21 +77,26 @@ export function createApp(config: ReturnType<typeof parseEnv>, deps: Partial<App
     cors: { origin: config.corsOrigin },
     maskedErrors: {
       isDev: false,
-      maskError: maskGraphError,
+      maskError: createErrorMask(() => {
+        trace.getActiveSpan()?.setStatus({ code: SpanStatusCode.ERROR });
+        recordFailure("graphql");
+        log("error", "graphql_error", { classification: "internal" });
+      }),
     },
-    logging: {
-      debug: () => log("debug", "graphql_debug"),
-      info: () => log("info", "graphql_info"),
-      warn: () => log("warn", "graphql_warning"),
-      // Yoga reports every remapped error here; client errors are expected and not logged.
-      error: (error: unknown) => {
-        if (!toPublicError(error)) {
-          trace.getActiveSpan()?.setStatus({ code: SpanStatusCode.ERROR });
-          recordFailure("graphql");
-          log("error", "graphql_error", { classification: "internal" });
-        }
-      },
-    },
+    // Yoga's own messages and attributes can carry request content, so only the level is kept.
+    // Internal failures are reported by the error mask above, not here.
+    logging: new Logger({
+      level: config.logLevel,
+      writers: [
+        {
+          write(level) {
+            if (level === "debug") log("debug", "graphql_debug");
+            else if (level === "info") log("info", "graphql_info");
+            else if (level === "warn") log("warn", "graphql_warning");
+          },
+        },
+      ],
+    }),
   });
   return createServer((request, response) => {
     const spanContext = incomingContext(
