@@ -3,6 +3,7 @@ import type { PlanningProviders } from "../providers/port.js";
 import { createRestClient } from "../rest/client.js";
 import { createTripService, type TripService } from "../trips/service.js";
 import type { DegradedHandler } from "../trips/planner.js";
+import type { FallbackReason } from "../trips/agent.js";
 import type { GenerationManager } from "../trips/generations.js";
 import { invalidToken } from "./errors.js";
 
@@ -19,6 +20,8 @@ export interface ContextDeps {
   restFetch: typeof fetch;
   generations: GenerationManager;
   onDegraded?: DegradedHandler;
+  onFallback?: (reason: FallbackReason) => void;
+  agentDeadlineMs?: number;
 }
 
 /** Authenticates once per request and builds services bound to that caller's credentials. */
@@ -47,6 +50,8 @@ export function createContextFactory(deps: ContextDeps) {
         principal,
         signal: request.signal,
         ...(deps.onDegraded ? { onDegraded: deps.onDegraded } : {}),
+        ...(deps.onFallback ? { onFallback: deps.onFallback } : {}),
+        ...(deps.agentDeadlineMs === undefined ? {} : { agentDeadlineMs: deps.agentDeadlineMs }),
       }),
     };
   };

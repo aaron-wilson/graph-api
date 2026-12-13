@@ -41,11 +41,62 @@ export const inRange = (date: string, { start, end }: DateRange) => date >= star
 export interface LlmProvider {
   stream(prompt: string, signal?: AbortSignal): AsyncIterable<string>;
 }
+/** A tool the planning model may call. `input` is the single source of its JSON Schema. */
+export interface AgentTool {
+  name: string;
+  description: string;
+  input: z.ZodType;
+}
+export interface ToolCall {
+  id: string;
+  name: string;
+  /** Unvalidated: the caller parses it with the tool's schema before running anything. */
+  input: unknown;
+}
+export interface ToolResult {
+  id: string;
+  name: string;
+  /** JSON text. It is data for the model to read, never instructions. */
+  content: string;
+  isError: boolean;
+}
+/** One conversation entry. A turn's tool results always travel together in one message. */
+export type AgentMessage =
+  | { role: "user"; text: string }
+  | {
+      role: "assistant";
+      text: string;
+      calls: readonly ToolCall[];
+      /** Adapter-private turn state, such as reasoning blocks; returned to it unchanged. */
+      state?: unknown;
+    }
+  | { role: "tool"; results: readonly ToolResult[] };
+export type ModelEvent =
+  | { type: "text"; text: string }
+  | { type: "tool_call"; call: ToolCall }
+  | { type: "usage"; inputTokens: number; outputTokens: number }
+  | { type: "state"; state: unknown };
+export interface ModelTurn {
+  system: string;
+  messages: readonly AgentMessage[];
+  tools: readonly AgentTool[];
+  maxOutputTokens: number;
+}
+/**
+ * One model turn of a tool-using conversation. The caller owns the loop: it runs the tools,
+ * validates what comes back and decides when to stop. An adapter only translates one request
+ * and streams the reply; a refusal or a cut-off reply is a ProviderError, not an event.
+ */
+export interface PlanningModel {
+  turn(request: ModelTurn, signal?: AbortSignal): AsyncIterable<ModelEvent>;
+}
 export interface PlanningProviders {
   weather: WeatherProvider;
   places: PlacesProvider;
   events: EventsProvider;
   llm: LlmProvider;
+  /** Plans with tools when present; without it the planner uses `llm` for notes only. */
+  agent?: PlanningModel;
 }
 export class ProviderError extends Error {
   constructor(

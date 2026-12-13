@@ -4,11 +4,14 @@ import { observed } from "../otel/operations.js";
 
 const DAY_MS = 86_400_000;
 const MAX_TITLE = 120;
-const ACTIVITIES_PER_DAY: Record<Preferences["pace"], number> = {
+export const ACTIVITIES_PER_DAY: Record<Preferences["pace"], number> = {
   relaxed: 2,
   balanced: 3,
   busy: 4,
 };
+
+/** The read-only sources a plan draws on. */
+export type Lookups = Pick<PlanningProviders, "weather" | "places" | "events">;
 
 /** Activity ideas: open ones fit any day; dated ones belong to their own day only. */
 export interface Ideas {
@@ -25,6 +28,14 @@ export function tripDates(startDate: string, dayCount: number): DateRange {
   };
 }
 
+/** Every date of a trip, in order. */
+export function tripDayDates(startDate: string, dayCount: number): string[] {
+  const start = Date.parse(`${startDate}T00:00:00.000Z`);
+  return Array.from({ length: dayCount }, (_, index) =>
+    new Date(start + index * DAY_MS).toISOString().slice(0, 10)
+  );
+}
+
 /** Reports an enrichment that failed and was left out of the plan. */
 export type DegradedHandler = (error: ProviderError) => void;
 
@@ -39,7 +50,7 @@ export function degradable(error: unknown, signal?: AbortSignal): error is Provi
  * plan always comes back from the interests alone. Mock data is never substituted.
  */
 export async function gatherIdeas(
-  providers: PlanningProviders,
+  providers: Lookups,
   city: string,
   interests: readonly string[],
   dates: DateRange,

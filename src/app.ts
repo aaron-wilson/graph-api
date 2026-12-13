@@ -64,6 +64,9 @@ export function createApp(config: ReturnType<typeof parseEnv>, deps: Partial<App
       restTimeoutMs: config.restTimeoutMs,
       restFetch: deps.restFetch ?? fetch,
       onDegraded: (error) => log("warn", "provider_degraded", failureFields(error)),
+      // The agent gave way to the standard plan; the trip is still saved.
+      onFallback: (reason) => log("warn", "planner_fallback", { classification: reason }),
+      agentDeadlineMs: config.providerStreamDeadlineMs,
       generations,
     }),
     plugins: [

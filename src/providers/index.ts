@@ -13,6 +13,7 @@ import { createTicketmasterEvents } from "./ticketmaster.js";
 import { createWttrWeather } from "./wttr.js";
 import { providerUserAgent, type HttpTransport } from "./http.js";
 import { mockProviders } from "./mock.js";
+import { mockPlanningModel } from "./mock-agent.js";
 import type { PlacesProvider, PlanningProviders, ProviderError } from "./port.js";
 
 export interface ProviderHooks {
@@ -65,6 +66,8 @@ export function createProviders(
               fetch: transportFetch,
             })
           : mockProviders.llm,
+    // The offline planner takes real agent steps. Vendor models still write notes only.
+    ...(config.providerLlm === "mock" ? { agent: mockPlanningModel } : {}),
   };
 }
 
