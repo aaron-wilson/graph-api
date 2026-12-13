@@ -8,7 +8,7 @@ import { createProviders } from "../providers/index.js";
 import { scorePlans } from "./eval.js";
 
 try {
-  process.loadEnvFile();
+  process.loadEnvFile(process.env.ENV_FILE ?? ".env");
 } catch (error) {
   if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
 }
