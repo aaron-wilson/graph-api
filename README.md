@@ -34,7 +34,7 @@ The GraphQL layer shapes REST data for the UI and runs the trip-planning agent. 
 | Layer              | Technology                                         | Role                                                 |
 | ------------------ | -------------------------------------------------- | ---------------------------------------------------- |
 | Language / runtime | TypeScript 6.0.3 · Node 24                         | Strict ESM service; Node 24 container baseline       |
-| Package management | pnpm 10.15.0                                       | Locked independent install                           |
+| Package management | pnpm 11.29.0                                       | Locked independent install                           |
 | API                | GraphQL 17.1.0 · Yoga 6.2.0 / Envelop              | Typed schema, HTTP and subscriptions                 |
 | Data access        | DataLoader 2.2.3 · Zod 4.6.7                       | Request-scoped REST batching and response validation |
 | Authentication     | Cognito · aws-jwt-verify 5.2.1                     | Verify live access tokens                            |
@@ -47,7 +47,7 @@ The GraphQL layer shapes REST data for the UI and runs the trip-planning agent. 
 
 ## Getting Started
 
-Use Node 24 and pnpm 10.15.0. Start the sibling REST service first.
+Use Node 24 and pnpm 11.29.0. Start the sibling REST service first.
 
 ```sh
 pnpm install --frozen-lockfile

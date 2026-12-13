@@ -83,15 +83,12 @@ jobs:
           bun-version: "1.2.21"
       - uses: pnpm/action-setup@v4
         with:
-          version: "10.15.0"
+          version: "11.29.0"
       - name: Install pinned hub and graph dependencies
         run: |
           pnpm --dir wander/platform-cdk install --frozen-lockfile
           pnpm --dir graph-api install --frozen-lockfile
           (cd rest-api && bun install --frozen-lockfile)
-      - uses: pnpm/action-setup@v4
-        with:
-          version: "11.18.0"
       - name: Install pinned UI dependencies
         run: pnpm --dir react-ui install --frozen-lockfile
       - name: Verify and review the plan before acquiring cloud credentials
