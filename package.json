@@ -15,6 +15,7 @@
     "test:watch": "vitest tests",
     "typecheck": "tsc --project tsconfig.test.json",
     "test:integration": "vitest run tests/stack",
+    "eval:live": "tsx src/trips/eval-live.ts",
     "codegen": "graphql-codegen --config codegen.ts",
     "codegen:check": "graphql-codegen --config codegen.ts --check",
     "infra:synth": "node infra/toolchain.mjs && TSX_TSCONFIG_PATH=infra/tsconfig.json node --import ./infra/node_modules/tsx/dist/loader.mjs infra/app.ts",
