@@ -5,13 +5,13 @@ const MAX_RESPONSE_BYTES = 1_000_000;
 const PUBLIC_STATUSES = new Set([400, 401, 403, 404, 409, 429]);
 
 export const activitySchema = z.object({
-  id: z.string().uuid(),
+  id: z.uuid(),
   title: z.string(),
   pinned: z.boolean(),
 });
 export const daySchema = z.object({
-  id: z.string().uuid(),
-  date: z.string().date(),
+  id: z.uuid(),
+  date: z.iso.date(),
   activities: z.array(activitySchema),
 });
 export const preferencesSchema = z.object({
@@ -20,18 +20,18 @@ export const preferencesSchema = z.object({
 });
 const shareSchema = z.object({
   token: z.string(),
-  createdAt: z.string().datetime(),
-  expiresAt: z.string().datetime(),
+  createdAt: z.iso.datetime(),
+  expiresAt: z.iso.datetime(),
 });
 export const tripSchema = z.object({
-  id: z.string().uuid(),
+  id: z.uuid(),
   ownerId: z.string().min(1),
   city: z.string(),
   preferences: preferencesSchema,
   days: z.array(daySchema),
   share: shareSchema.nullable(),
-  createdAt: z.string().datetime(),
-  updatedAt: z.string().datetime(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
   version: z.number().int().positive(),
 });
 export const publicTripSchema = tripSchema.pick({

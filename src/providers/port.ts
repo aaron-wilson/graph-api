@@ -8,7 +8,7 @@ export const placeSchema = z.object({
 });
 export const eventSchema = z.object({
   name: z.string().trim().min(1).max(120),
-  date: z.string().date(),
+  date: z.iso.date(),
 });
 export const promptSchema = z.string().trim().min(1).max(4000);
 export interface WeatherProvider {

@@ -1,40 +1,33 @@
 import { z } from "zod";
 
 /** A vendor endpoint: HTTPS without embedded credentials, or plain HTTP to this machine. */
-const vendorUrl = z
-  .string()
-  .url()
-  .refine((value) => {
-    try {
-      const url = new URL(value);
-      if (url.username || url.password) return false;
-      return (
-        url.protocol === "https:" ||
-        (url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname))
-      );
-    } catch {
-      return false;
-    }
-  }, "must be HTTPS without credentials");
+const vendorUrl = z.url().refine((value) => {
+  try {
+    const url = new URL(value);
+    if (url.username || url.password) return false;
+    return (
+      url.protocol === "https:" ||
+      (url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname))
+    );
+  } catch {
+    return false;
+  }
+}, "must be HTTPS without credentials");
 /** A collector or service origin on a private network; never carries credentials. */
-const plainUrl = z
-  .string()
-  .url()
-  .refine((value) => {
-    try {
-      const url = new URL(value);
-      return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password;
-    } catch {
-      return false;
-    }
-  }, "must be an HTTP(S) URL without credentials");
+const plainUrl = z.url().refine((value) => {
+  try {
+    const url = new URL(value);
+    return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}, "must be an HTTP(S) URL without credentials");
 const modelName = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$/);
 
 const schema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
   CORS_ORIGIN: z
-    .string()
     .url()
     .refine((value) => {
       try {

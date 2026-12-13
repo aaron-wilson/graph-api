@@ -1,7 +1,12 @@
-import "dotenv/config";
 import { parseEnv } from "./config/env.js";
 import { startTelemetry } from "./otel/init.js";
 
+// A local .env file is optional, and values already in the environment win over it.
+try {
+  process.loadEnvFile();
+} catch (error) {
+  if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+}
 const config = parseEnv(process.env);
 const sdk = startTelemetry(config);
 const { startServer } = await import("./server.js");

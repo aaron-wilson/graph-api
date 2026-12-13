@@ -17,7 +17,7 @@ import {
 } from "./planner.js";
 import { observed } from "../otel/operations.js";
 
-const id = z.string().uuid();
+const id = z.uuid();
 const version = z.number().int().positive();
 const preferences = z.object({
   interests: z.array(z.string().trim().min(1).max(80)).max(20),
@@ -25,7 +25,7 @@ const preferences = z.object({
 });
 const createInput = z.object({
   city: z.string().trim().min(1).max(100),
-  startDate: z.string().date(),
+  startDate: z.iso.date(),
   dayCount: z.number().int().min(1).max(30),
   preferences,
 });

@@ -14,12 +14,15 @@ export function startTelemetry(config: ReturnType<typeof parseEnv>) {
   const sdk = new NodeSDK({
     serviceName: "wander-graph",
     traceExporter: new OTLPTraceExporter({ url: url("traces"), timeoutMillis: 3000 }),
-    metricReader: new PeriodicExportingMetricReader({
-      exporter: new OTLPMetricExporter({ url: url("metrics"), timeoutMillis: 3000 }),
-      exportIntervalMillis: 10000,
-    }),
+    metricReaders: [
+      new PeriodicExportingMetricReader({
+        exporter: new OTLPMetricExporter({ url: url("metrics"), timeoutMillis: 3000 }),
+        exportIntervalMillis: 10000,
+      }),
+    ],
     logRecordProcessors: [
-      new BatchLogRecordProcessor(new OTLPLogExporter({ url: url("logs"), timeoutMillis: 3000 }), {
+      new BatchLogRecordProcessor({
+        exporter: new OTLPLogExporter({ url: url("logs"), timeoutMillis: 3000 }),
         maxQueueSize: 512,
         maxExportBatchSize: 128,
         scheduledDelayMillis: 5000,

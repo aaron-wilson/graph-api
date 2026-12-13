@@ -22,9 +22,15 @@ describe("telemetry boundary", () => {
 });
 
 it("marks the root span ERROR for internal resolver failures only", async () => {
-  const { NodeSDK, tracing } = await import("@opentelemetry/sdk-node");
-  const exporter = new tracing.InMemorySpanExporter();
-  const sdk = new NodeSDK({ spanProcessors: [new tracing.SimpleSpanProcessor(exporter)] });
+  const { NodeSDK } = await import("@opentelemetry/sdk-node");
+  const { InMemorySpanExporter, SimpleSpanProcessor } = await import("@opentelemetry/sdk-trace");
+  const exporter = new InMemorySpanExporter();
+  // Empty lists switch metrics and logs off; left out, the SDK configures OTLP exporters.
+  const sdk = new NodeSDK({
+    spanProcessors: [new SimpleSpanProcessor({ exporter })],
+    metricReaders: [],
+    logRecordProcessors: [],
+  });
   sdk.start();
   const write = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
   const { createApp } = await import("../src/app.js");
