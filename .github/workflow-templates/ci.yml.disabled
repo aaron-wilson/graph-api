@@ -49,7 +49,7 @@ jobs:
           package-manager-cache: false
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.2.21"
+          bun-version: "1.4.5"
       - uses: pnpm/action-setup@v4
         with:
           version: "11.29.0"
