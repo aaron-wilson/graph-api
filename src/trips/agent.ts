@@ -1,4 +1,5 @@
 import { observed } from "../otel/operations.js";
+import { toolFailed, tracedRun, tracedTool, tracedTurn, type RunReport } from "../otel/agent.js";
 import {
   briefMessage,
   planningTools,
@@ -146,6 +147,38 @@ export async function runPlanningAgent(
   emit: (event: AgentEvent) => void = () => undefined,
   signal?: AbortSignal
 ): Promise<AgentRun> {
+  const identity = {
+    provider: deps.model.provider ?? "unknown",
+    model: deps.model.model ?? "unknown",
+  };
+  return tracedRun(identity, async (report) => {
+    try {
+      const run = await planningLoop(deps, brief, emit, signal, identity, report);
+      report.outcome = run.repaired ? "repaired" : "valid";
+      return run;
+    } catch (error) {
+      if (error instanceof AgentFallback) {
+        report.outcome = "fallback";
+        report.fallbackReason = error.reason;
+      } else if (error instanceof ProviderError && error.code === "cancelled")
+        report.outcome = "cancelled";
+      throw error;
+    }
+  });
+}
+
+const knownTools = new Set<string>(planningTools.map((tool) => tool.name));
+/** A tool name safe to record: one of ours, never a name the model invented. */
+const toolLabel = (name: string) => (knownTools.has(name) ? name : "unknown");
+
+async function planningLoop(
+  deps: AgentDeps,
+  brief: PlanningBrief,
+  emit: (event: AgentEvent) => void,
+  signal: AbortSignal | undefined,
+  identity: { provider: string; model: string },
+  report: RunReport
+): Promise<AgentRun> {
   const deadline = AbortSignal.timeout(deps.deadlineMs);
   const combined = signal ? AbortSignal.any([signal, deadline]) : deadline;
   const range = { start: brief.days[0]?.date ?? "", end: brief.days.at(-1)?.date ?? "" };
@@ -239,35 +272,42 @@ export async function runPlanningAgent(
   try {
     const maxTurns = deps.maxTurns ?? MAX_TURNS;
     for (let turn = 1; turn <= maxTurns; turn++) {
+      report.turns = turn;
       let text = "";
       let state: unknown;
       const calls: ToolCall[] = [];
-      await observed("provider.llm", async () => {
-        const reply = deps.model.turn(
-          {
-            system: SYSTEM_PROMPT,
-            messages,
-            tools: planningTools,
-            maxOutputTokens: MAX_OUTPUT_TOKENS,
-          },
-          combined
-        );
-        for await (const event of reply) {
-          if (combined.aborted) throw new ProviderError("cancelled");
-          if (event.type === "tool_call") calls.push(event.call);
-          else if (event.type === "state") state = event.state;
-          else if (event.type === "usage") {
-            usage.inputTokens += event.inputTokens;
-            usage.outputTokens += event.outputTokens;
-          } else {
-            text += event.text;
-            const shown = event.text.slice(0, Math.max(0, MAX_NOTE_CHARS - noteChars));
-            noteChars += shown.length;
-            if (shown) emit({ type: "note", text: shown });
+      await tracedTurn(identity, turn, MAX_OUTPUT_TOKENS, (turnUsage) =>
+        observed("provider.llm", async () => {
+          const reply = deps.model.turn(
+            {
+              system: SYSTEM_PROMPT,
+              messages,
+              tools: planningTools,
+              maxOutputTokens: MAX_OUTPUT_TOKENS,
+            },
+            combined
+          );
+          for await (const event of reply) {
+            if (combined.aborted) throw new ProviderError("cancelled");
+            if (event.type === "tool_call") calls.push(event.call);
+            else if (event.type === "state") state = event.state;
+            else if (event.type === "usage") {
+              usage.inputTokens += event.inputTokens;
+              usage.outputTokens += event.outputTokens;
+              turnUsage.inputTokens += event.inputTokens;
+              turnUsage.outputTokens += event.outputTokens;
+              report.inputTokens = usage.inputTokens;
+              report.outputTokens = usage.outputTokens;
+            } else {
+              text += event.text;
+              const shown = event.text.slice(0, Math.max(0, MAX_NOTE_CHARS - noteChars));
+              noteChars += shown.length;
+              if (shown) emit({ type: "note", text: shown });
+            }
           }
-        }
-        if (combined.aborted) throw new ProviderError("cancelled");
-      });
+          if (combined.aborted) throw new ProviderError("cancelled");
+        })
+      );
       messages.push({
         role: "assistant",
         text,
@@ -281,6 +321,7 @@ export async function runPlanningAgent(
         messages.push({ role: "user", text: "Call submit_itinerary with the finished plan." });
         continue;
       }
+      report.toolCalls += calls.length;
       // Lookups first, so a plan handed in on the same turn is checked against their events.
       const results = new Map<string, ToolResult>();
       const allowed = calls.slice(0, MAX_CALLS_PER_TURN);
@@ -289,7 +330,16 @@ export async function runPlanningAgent(
       const lookups = allowed.filter((call) => call.name !== "submit_itinerary");
       for (const call of lookups) emit({ type: "tool_call", name: call.name });
       // Lookups run together, and the listener hears about them in the order they were asked.
-      const outcomes = await Promise.all(lookups.map((call) => lookup(call)));
+      const outcomes = await Promise.all(
+        lookups.map((call) =>
+          tracedTool(toolLabel(call.name), call.id, async (span) => {
+            const outcome = await lookup(call);
+            if (outcome.failure) toolFailed(span, outcome.failure.code);
+            else if (outcome.result.isError) toolFailed(span, "invalid_input");
+            return outcome;
+          })
+        )
+      );
       outcomes.forEach((outcome, index) => {
         const name = lookups[index]?.name ?? "";
         results.set(outcome.result.id, outcome.result);
@@ -299,9 +349,14 @@ export async function runPlanningAgent(
       });
       for (const call of allowed.filter((item) => item.name === "submit_itinerary")) {
         const input = toolInputs.submit_itinerary.safeParse(call.input);
-        const problems = input.success
-          ? validateItinerary(brief, events, input.data)
-          : issues(input.error);
+        const problems = await tracedTool("submit_itinerary", call.id, async (span) => {
+          const found = input.success
+            ? validateItinerary(brief, events, input.data)
+            : issues(input.error);
+          if (found.length > 0)
+            toolFailed(span, input.success ? "invalid_itinerary" : "invalid_input");
+          return found;
+        });
         if (input.success && problems.length === 0) {
           emit({ type: "itinerary", days: input.data.days });
           return { days: input.data.days, repaired, turns: turn, usage };

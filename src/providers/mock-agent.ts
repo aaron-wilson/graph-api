@@ -119,6 +119,8 @@ function compose(brief: PlanningBrief, found: Found): Itinerary {
  * for the three lookups, then hands in a plan composed from their results. No network, no key.
  */
 export const mockPlanningModel: PlanningModel = {
+  provider: "wander",
+  model: "offline-planner",
   async *turn({ messages }, signal) {
     if (signal?.aborted) throw new ProviderError("cancelled");
     const first = messages[0];

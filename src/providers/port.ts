@@ -84,6 +84,9 @@ export interface ModelTurn {
  * and streams the reply; a refusal or a cut-off reply is a ProviderError, not an event.
  */
 export interface PlanningModel {
+  /** For telemetry: the vendor, such as "anthropic", and the model name. Never secret. */
+  readonly provider?: string;
+  readonly model?: string;
   turn(request: ModelTurn, signal?: AbortSignal): AsyncIterable<ModelEvent>;
 }
 export interface PlanningProviders {

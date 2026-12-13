@@ -68,6 +68,8 @@ export function createOpenAiPlanner(options: {
     fetch: options.fetch,
   });
   return {
+    provider: "openai",
+    model: options.model,
     async *turn(request, signal) {
       const watchdog = streamWatchdog(options.idleMs ?? MODEL_IDLE_MS, options.deadlineMs, signal);
       try {

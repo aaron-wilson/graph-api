@@ -66,6 +66,8 @@ export function createAnthropicPlanner(options: {
     fetch: options.fetch,
   });
   return {
+    provider: "anthropic",
+    model: options.model,
     async *turn(request, signal) {
       const watchdog = streamWatchdog(options.idleMs ?? MODEL_IDLE_MS, options.deadlineMs, signal);
       try {
