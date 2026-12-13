@@ -128,7 +128,7 @@ export function createTripService({
   newId = randomUUID,
   onDegraded = () => undefined,
   onFallback = () => undefined,
-  agentDeadlineMs = 60_000,
+  agentDeadlineMs = 180_000,
 }: TripServiceDeps) {
   const loader: TripLoader | null = principal ? createTripLoader(rest, principal.id) : null;
   function owned() {

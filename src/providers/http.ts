@@ -140,6 +140,12 @@ export async function getJson<T extends z.ZodTypeAny>(
   exhausted.attempts = attempt;
   throw exhausted;
 }
+/**
+ * How long a planning model may go without sending a stream event. Reasoning models think
+ * before they write, and neither vendor streams that thinking here, so this is far longer than
+ * the per-request timeout used for plain HTTP lookups.
+ */
+export const MODEL_IDLE_MS = 60_000;
 export function normalizeStreamError(error: unknown, signal?: AbortSignal): ProviderError {
   return classify(error, signal);
 }

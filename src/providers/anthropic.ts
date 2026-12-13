@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { normalizeStreamError, streamWatchdog } from "./http.js";
+import { MODEL_IDLE_MS, normalizeStreamError, streamWatchdog } from "./http.js";
 import { strictToolSchema } from "./planning.js";
 import { ProviderError, type AgentMessage, type PlanningModel } from "./port.js";
 
@@ -54,6 +54,8 @@ export function createAnthropicPlanner(options: {
   baseURL?: string | undefined;
   timeoutMs: number;
   deadlineMs: number;
+  /** Longest silence allowed between stream events; a model may think quietly for a while. */
+  idleMs?: number;
   fetch?: typeof fetch;
 }): PlanningModel {
   const client = new Anthropic({
@@ -65,7 +67,7 @@ export function createAnthropicPlanner(options: {
   });
   return {
     async *turn(request, signal) {
-      const watchdog = streamWatchdog(options.timeoutMs, options.deadlineMs, signal);
+      const watchdog = streamWatchdog(options.idleMs ?? MODEL_IDLE_MS, options.deadlineMs, signal);
       try {
         const stream = client.messages.stream(
           {

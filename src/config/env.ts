@@ -66,7 +66,7 @@ const schema = z.object({
     }, "must be an HTTPS URL or an email address")
     .optional(),
   PROVIDER_TIMEOUT_MS: z.coerce.number().int().min(100).max(30000).default(5000),
-  PROVIDER_STREAM_DEADLINE_MS: z.coerce.number().int().min(1000).max(300000).default(60000),
+  PROVIDER_STREAM_DEADLINE_MS: z.coerce.number().int().min(1000).max(300000).default(180000),
   REST_URL: plainUrl.default("http://127.0.0.1:3000"),
   REST_TIMEOUT_MS: z.coerce.number().int().min(100).max(30000).default(3000),
   APP_MODE: z.enum(["demo", "live"]).default("demo"),

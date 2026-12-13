@@ -566,6 +566,7 @@ it("bounds each planner turn by first-token, idle and total deadlines", async ()
         model: "test",
         baseURL: vendor === "anthropic" ? "https://anthropic.test" : "https://openai.test/v1",
         timeoutMs: 150,
+        idleMs: 150,
         deadlineMs,
         fetch: fetcher,
       });
