@@ -60,7 +60,7 @@ GraphQL: http://localhost:4000/graphql. Health: `/health`. Private requests use 
 
 ## Configuration
 
-[.env.example](.env.example) lists runtime settings; [infra/.env.example](infra/.env.example) lists deployment inputs. `REST_URL` defaults to localhost:3000. All `PROVIDER_*` selectors default to mock; only a selected real provider needs its credentials/model. `PROVIDER_STREAM_DEADLINE_MS` bounds a whole planning run. Local bootstrap loads `.env`; deploy apps use explicit environment inputs.
+[.env.example](.env.example) lists runtime settings; [infra/.env.example](infra/.env.example) lists deployment inputs. `REST_URL` defaults to localhost:3000. All `PROVIDER_*` selectors default to mock; only a selected real provider needs its credentials/model. `PROVIDER_STREAM_DEADLINE_MS` bounds a whole planning run. Local bootstrap loads `.env` (`ENV_FILE` names another file; `/dev/null` skips it); deploy apps use explicit environment inputs.
 
 ---
 
