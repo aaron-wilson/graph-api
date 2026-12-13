@@ -21,10 +21,10 @@
 
 ## Overview
 
-The GraphQL layer shapes REST data for the UI and orchestrates planning providers. It uses generated types, request-local batching, validated integrations, and authenticated streaming.
+The GraphQL layer shapes REST data for the UI and runs the trip-planning agent. It uses generated types, request-local batching, validated integrations, and authenticated streaming.
 
 - GraphQL queries/mutations plus generation subscriptions and SSE replay
-- Mock or real weather, places, events, and LLM adapters
+- A planning agent: the model calls weather, places and events tools, then submits a plan that is validated, repaired once or replaced by the standard plan
 - Cognito access-token verification and depth/cost limits
 
 ---
@@ -38,7 +38,7 @@ The GraphQL layer shapes REST data for the UI and orchestrates planning provider
 | API                | GraphQL 17.1.0 · Yoga 6.2.0 / Envelop              | Typed schema, HTTP and subscriptions                 |
 | Data access        | DataLoader 2.2.3 · Zod 4.6.7                       | Request-scoped REST batching and response validation |
 | Authentication     | Cognito · aws-jwt-verify 5.2.1                     | Verify live access tokens                            |
-| Providers          | OpenAI 7.72 · Anthropic SDK 1.19 · validated fetch | LLM, weather, places, events adapters                |
+| Planning agent     | OpenAI 7.72 · Anthropic SDK 1.19 · validated fetch | Mock or vendor model; weather, places, events tools  |
 | Testing            | Vitest 5.1.2 · Supertest 7.3                       | Unit and real REST/graph integration                 |
 | Deployment         | Docker · CDK · ECS Fargate · ALB                   | Private tasks behind HTTPS routing                   |
 | Observability      | OpenTelemetry API 1.10 / SDK 0.302                 | Traces, metrics and correlated logs                  |
@@ -60,7 +60,7 @@ GraphQL: http://localhost:4000/graphql. Health: `/health`. Private requests use 
 
 ## Configuration
 
-[.env.example](.env.example) lists runtime settings; [infra/.env.example](infra/.env.example) lists deployment inputs. `REST_URL` defaults to localhost:3000. All `PROVIDER_*` selectors default to mock; only a selected real provider needs its credentials/model. Local bootstrap loads `.env`; deploy apps use explicit environment inputs.
+[.env.example](.env.example) lists runtime settings; [infra/.env.example](infra/.env.example) lists deployment inputs. `REST_URL` defaults to localhost:3000. All `PROVIDER_*` selectors default to mock; only a selected real provider needs its credentials/model. `PROVIDER_STREAM_DEADLINE_MS` bounds a whole planning run. Local bootstrap loads `.env`; deploy apps use explicit environment inputs.
 
 ---
 
