@@ -205,6 +205,13 @@ it("bounds query depth and fragment-expanded cost", () => {
     "Query depth exceeds 4",
   ]);
   expect(errors("{ trips { items { id city } } }")).toEqual([]);
+  // Without `first`, the schema default page of 20 is what gets costed (GraphQL 17 keeps it
+  // as a literal default), never a single item.
+  const page = "{ trips { items { id city version updatedAt } } }";
+  expect(validate(schema, parse(page), [queryLimitRule(8, 100)]).map((e) => e.message)).toEqual([
+    "Query cost exceeds 100",
+  ]);
+  expect(validate(schema, parse(page), [queryLimitRule(8, 120)])).toEqual([]);
   expect(errors("{ trips(first: 50) { items { id city } } }")).toEqual(["Query cost exceeds 100"]);
   expect(errors("query($n: Int!) { trips(first: $n) { nextCursor } }")).toEqual([
     "Query cost exceeds 100",

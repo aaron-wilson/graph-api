@@ -1,4 +1,5 @@
 import {
+  type GraphQLDefaultInput,
   GraphQLError,
   Kind,
   NoSchemaIntrospectionCustomRule,
@@ -58,7 +59,7 @@ function pageSize(
   if (argument?.value.kind === Kind.VARIABLE)
     return validPage(readVariable(argument.value.name.value));
   if (argument) return MAX_PAGE;
-  const fallback = field?.args.find((arg) => arg.name === "first")?.defaultValue;
+  const fallback = argumentDefault(field?.args.find((arg) => arg.name === "first"));
   return typeof fallback === "number" && Number.isFinite(fallback) && fallback >= 1
     ? Math.min(fallback, MAX_PAGE)
     : 1;
@@ -138,6 +139,19 @@ function measure(
     if (cost > maxCost || depth > maxDepth) break;
   }
   return { depth, cost };
+}
+
+/**
+ * An argument's schema default as a number. GraphQL 17 keeps an SDL default as a literal
+ * (`default.literal`) and a programmatic one as a value (`default.value`); `defaultValue` is
+ * deprecated and empty for SDL schemas.
+ */
+function argumentDefault(argument: { default?: GraphQLDefaultInput | undefined } | undefined) {
+  const given = argument?.default;
+  if (!given) return undefined;
+  if (given.literal)
+    return given.literal.kind === Kind.INT ? Number(given.literal.value) : undefined;
+  return given.value;
 }
 
 /**
