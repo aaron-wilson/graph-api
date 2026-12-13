@@ -87,7 +87,7 @@ pnpm codegen:check
 pnpm build
 ```
 
-Integration checks require the sibling REST checkout and Bun. `infra:typecheck`, `infra:test` and `infra:synth` use the shared platform CDK toolchain from the sibling hub checkout, found by its package name or set with `WANDER_HUB`.
+`pnpm test` includes an offline plan eval: ten fixed requests scored by the plan rules through the offline and recorded vendor models. `pnpm eval:live` scores the same requests against the configured vendor model and prints token totals. Integration checks require the sibling REST checkout and Bun. `infra:typecheck`, `infra:test` and `infra:synth` use the shared platform CDK toolchain from the sibling hub checkout, found by its package name or set with `WANDER_HUB`.
 
 ---
 
@@ -99,7 +99,7 @@ Disabled templates live under `.github/workflow-templates/`. `infra/` defines Fa
 
 ## Observability
 
-`TELEMETRY_MODE=off` by default. Opt into OTLP with `OTEL_EXPORTER_OTLP_ENDPOINT`; the platform supplies collector/Jaeger and New Relic profiles. W3C trace context follows graph calls into REST.
+`TELEMETRY_MODE=off` by default. Opt into OTLP with `OTEL_EXPORTER_OTLP_ENDPOINT`; the platform supplies collector/Jaeger and New Relic profiles. W3C trace context follows graph calls into REST. Planning runs follow the OpenTelemetry GenAI conventions (`invoke_agent`, `chat`, `execute_tool` spans, token and turn metrics) and record no prompt or model text.
 
 ---
 
