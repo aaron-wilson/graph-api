@@ -290,12 +290,13 @@ it("derives each tool's JSON Schema from its Zod schema and round-trips the brie
   expect(readBrief('<brief>\n{"city":""}\n</brief>')).toBeNull();
 });
 
-it("selects the offline agent by default and none for a vendor model yet", () => {
+it("selects the offline agent by default and a vendor planner when chosen", () => {
   expect(createProviders(parseEnv({})).agent).toBe(mockPlanningModel);
   const vendor = createProviders(
     parseEnv({ PROVIDER_LLM: "openai", OPENAI_API_KEY: "sk-test", OPENAI_MODEL: "model" })
   );
-  expect(vendor.agent).toBeUndefined();
+  expect(vendor.agent).toBeDefined();
+  expect(vendor.agent).not.toBe(mockPlanningModel);
 });
 
 function service(providers: PlanningProviders, trip?: Trip) {

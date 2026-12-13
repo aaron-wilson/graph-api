@@ -86,6 +86,55 @@ export function toolJsonSchema(tool: AgentTool) {
   return z.toJSONSchema(tool.input, { target: "draft-2020-12" });
 }
 
+/**
+ * Keywords both vendors' strict tool modes accept. Length, count and pattern limits are left
+ * out because strict modes reject some of them; the loop enforces every limit with Zod anyway.
+ */
+const STRICT_KEYWORDS = new Set([
+  "type",
+  "properties",
+  "required",
+  "additionalProperties",
+  "items",
+  "enum",
+  "description",
+]);
+function strictNode(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(strictNode);
+  if (typeof node !== "object" || node === null) return node;
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(node)) {
+    if (!STRICT_KEYWORDS.has(key)) continue;
+    out[key] =
+      key === "properties"
+        ? Object.fromEntries(
+            Object.entries(value as Record<string, unknown>).map(([name, child]) => [
+              name,
+              strictNode(child),
+            ])
+          )
+        : strictNode(value);
+  }
+  // A date travels as a plain string; say its shape in words, since `format` is dropped.
+  if ((node as { format?: unknown }).format === "date") out.description = "A date as YYYY-MM-DD.";
+  return out;
+}
+/** A tool's input schema for a vendor's strict tool mode: an object schema, no `$schema`. */
+export function strictToolSchema(tool: AgentTool): {
+  type: "object";
+  properties: Record<string, unknown>;
+  required: string[];
+  [key: string]: unknown;
+} {
+  const node = strictNode(toolJsonSchema(tool)) as Record<string, unknown>;
+  return {
+    ...node,
+    type: "object",
+    properties: (node.properties ?? {}) as Record<string, unknown>,
+    required: (node.required ?? []) as string[],
+  };
+}
+
 const BRIEF = /<brief>\n([\s\S]*?)\n<\/brief>/;
 export function briefMessage(brief: PlanningBrief) {
   return `Plan this trip.\n<brief>\n${JSON.stringify(brief)}\n</brief>`;

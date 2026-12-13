@@ -1,6 +1,6 @@
 import type { parseEnv } from "../config/env.js";
-import { createAnthropicLlm } from "./anthropic.js";
-import { createOpenAiLlm } from "./openai.js";
+import { createAnthropicLlm, createAnthropicPlanner } from "./anthropic.js";
+import { createOpenAiLlm, createOpenAiPlanner } from "./openai.js";
 import { catalogPlaces } from "./catalog.js";
 import { createOverpassPlaces, defaultOverpassUrl } from "./overpass.js";
 import { resilientPlaces } from "./places.js";
@@ -66,9 +66,32 @@ export function createProviders(
               fetch: transportFetch,
             })
           : mockProviders.llm,
-    // The offline planner takes real agent steps. Vendor models still write notes only.
-    ...(config.providerLlm === "mock" ? { agent: mockPlanningModel } : {}),
+    agent: selectPlanner(config, transportFetch),
   };
+}
+
+/** The planning model: the offline script (default) or a vendor model with tools. */
+function selectPlanner(config: ReturnType<typeof parseEnv>, transportFetch: typeof fetch) {
+  const shared = {
+    timeoutMs: config.providerTimeoutMs,
+    deadlineMs: config.providerStreamDeadlineMs,
+    fetch: transportFetch,
+  };
+  if (config.providerLlm === "openai")
+    return createOpenAiPlanner({
+      ...shared,
+      apiKey: config.openaiApiKey ?? "",
+      model: config.openaiModel ?? "",
+      baseURL: config.openaiBaseUrl,
+    });
+  if (config.providerLlm === "anthropic")
+    return createAnthropicPlanner({
+      ...shared,
+      apiKey: config.anthropicApiKey ?? "",
+      model: config.anthropicModel ?? "",
+      baseURL: config.anthropicBaseUrl,
+    });
+  return mockPlanningModel;
 }
 
 /**
