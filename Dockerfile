@@ -1,7 +1,7 @@
 FROM node:24-slim AS build
 WORKDIR /app
-RUN npm install -g pnpm@10.15.0
-COPY package.json pnpm-lock.yaml ./
+RUN npm install -g pnpm@11.29.0
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY tsconfig.json codegen.ts schema.graphql ./
 COPY codegen ./codegen

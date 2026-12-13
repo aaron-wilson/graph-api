@@ -1,0 +1,5 @@
+# Dependency install scripts stay off: esbuild ships its binary as an optional package, and
+# protobufjs needs no build step here.
+allowBuilds:
+  esbuild: false
+  protobufjs: false
