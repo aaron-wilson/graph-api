@@ -8,6 +8,7 @@ export const activitySchema = z.object({
   id: z.uuid(),
   title: z.string(),
   pinned: z.boolean(),
+  reason: z.string().optional(),
 });
 export const daySchema = z.object({
   id: z.uuid(),

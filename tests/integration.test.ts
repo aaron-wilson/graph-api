@@ -283,3 +283,42 @@ it("maps a full generation ledger to RATE_LIMITED", async () => {
     extensions: { code: "RATE_LIMITED" },
   });
 });
+
+it("serves an activity's reason, and null for older trips without one", async () => {
+  const day = (activities: Record<string, unknown>[]) => ({
+    id: "00000000-0000-4000-8000-000000000002",
+    date: "2026-10-01",
+    activities,
+  });
+  const trip = {
+    id: "00000000-0000-4000-8000-000000000001",
+    ownerId: "demo",
+    city: "Lisbon",
+    preferences: { interests: [], pace: "relaxed" },
+    days: [
+      day([
+        {
+          id: "00000000-0000-4000-8000-000000000003",
+          title: "Visit Belém Tower",
+          pinned: false,
+          reason: "A landmark by the river.",
+        },
+        { id: "00000000-0000-4000-8000-000000000004", title: "Older idea", pinned: false },
+      ]),
+    ],
+    share: null,
+    createdAt: "2026-10-01T00:00:00.000Z",
+    updatedAt: "2026-10-01T00:00:00.000Z",
+    version: 1,
+  };
+  const restFetch = vi.fn<typeof fetch>(async () => Response.json({ items: [trip] }));
+  const api = await start({}, { restFetch });
+  const response = await request(api)
+    .post("/graphql")
+    .set("Authorization", "Bearer demo")
+    .send({ query: `{ trip(id: "${trip.id}") { days { activities { title reason } } } }` });
+  expect(response.body.data.trip.days[0].activities).toEqual([
+    { title: "Visit Belém Tower", reason: "A landmark by the river." },
+    { title: "Older idea", reason: null },
+  ]);
+});

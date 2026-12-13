@@ -354,6 +354,14 @@ it("streams agent steps as notes and saves the agent's plan", async () => {
   expect(
     saved[0]?.days.flatMap((day) => day.activities).every((activity) => !activity.pinned)
   ).toBe(true);
+  // Every planned activity is saved with the reason the model gave.
+  expect(saved[0]?.days[0]?.activities[0]).toMatchObject({
+    title: "Explore food in Lisbon",
+    reason: "Matches your interest in food.",
+  });
+  expect(saved[0]?.days.flatMap((day) => day.activities).every((activity) => activity.reason)).toBe(
+    true
+  );
 });
 
 it("keeps pinned activities and their identity when the agent refines a trip", async () => {
@@ -431,4 +439,6 @@ it("falls back to the standard plan, says so once, and asks each source once", a
   expect(saved[0]?.days[0]?.activities.map((activity) => activity.title)).toContain(
     "Explore food in Lisbon"
   );
+  // The standard plan gives no reasons.
+  expect(JSON.stringify(saved[0])).not.toContain('"reason"');
 });

@@ -67,6 +67,8 @@ type Activity {
   id: ID!
   title: String!
   pinned: Boolean!
+  "Why the planner chose this activity; null for older trips and edited activities."
+  reason: String
 }
 
 type ShareLink {

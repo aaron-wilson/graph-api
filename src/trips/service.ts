@@ -203,7 +203,12 @@ export function createTripService({
       };
     }
   }
-  const fresh = (title: string) => ({ id: newId(), title, pinned: false });
+  const fresh = (title: string, reason?: string) => ({
+    id: newId(),
+    title,
+    pinned: false,
+    ...(reason ? { reason } : {}),
+  });
   return {
     trip: (tripId: string) => owned().load(parse(id, tripId)),
     async trips(input: { first: number; after?: string | null }) {
@@ -262,7 +267,7 @@ export function createTripService({
           ? result.planned.map((day) => ({
               id: newId(),
               date: day.date,
-              activities: day.activities.map((activity) => fresh(activity.title)),
+              activities: day.activities.map((activity) => fresh(activity.title, activity.reason)),
             }))
           : planDays(result.ideas, plan.startDate, plan.dayCount, pace, newId);
       return remember(await rest.create({ city: plan.city, preferences: plan.preferences, days }));
@@ -318,7 +323,7 @@ export function createTripService({
               const planned = result.planned.find((item) => item.date === day.date);
               const added = (planned?.activities ?? [])
                 .filter((activity) => !kept.has(activity.title))
-                .map((activity) => fresh(activity.title));
+                .map((activity) => fresh(activity.title, activity.reason));
               return { ...day, activities: [...pinned, ...added] };
             })
           : refineDays(trip.days, result.ideas, next.pace, newId);
