@@ -19,9 +19,10 @@ export const mockProviders: PlanningProviders = {
     },
   },
   events: {
-    async find(city) {
+    // One evening event on the last day of the trip, so it always lands inside the plan.
+    async find(city, dates) {
       citySchema.parse(city);
-      return [{ name: "Local music", date: "2026-10-02" }];
+      return [{ name: "Live Music Night", date: dates.end }];
     },
   },
   llm: {

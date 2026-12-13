@@ -27,9 +27,17 @@ export interface Coordinates {
 export interface Geocoder {
   locate(city: string, signal?: AbortSignal): Promise<Coordinates | null>;
 }
-export interface EventsProvider {
-  find(city: string, signal?: AbortSignal): Promise<z.infer<typeof eventSchema>[]>;
+export type CityEvent = z.infer<typeof eventSchema>;
+/** Inclusive calendar range, YYYY-MM-DD. */
+export interface DateRange {
+  start: string;
+  end: string;
 }
+/** Dated events in a city; every result falls inside the requested range. */
+export interface EventsProvider {
+  find(city: string, dates: DateRange, signal?: AbortSignal): Promise<CityEvent[]>;
+}
+export const inRange = (date: string, { start, end }: DateRange) => date >= start && date <= end;
 export interface LlmProvider {
   stream(prompt: string, signal?: AbortSignal): AsyncIterable<string>;
 }

@@ -300,6 +300,8 @@ it("creates, lists and reads planned trips through REST", async () => {
     "Explore food in Lisbon",
     "Visit Belém Tower",
   ]);
+  // The mock event is dated on the trip's last day and leads that day.
+  expect(trip.days[1]?.activities[0]?.title).toBe("Attend Live Music Night");
   const listed = await gql("{ trips(first: 10) { items { id city } nextCursor } }");
   expect(listed.data?.trips).toMatchObject({
     items: expect.arrayContaining([{ id: trip.id, city: "Lisbon" }]),

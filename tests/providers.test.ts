@@ -18,6 +18,7 @@ import { z } from "zod";
 const json = (value: unknown, status = 200) =>
   new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
 const here = { locate: async () => ({ lat: 40.7, lon: -74 }) };
+const trip = { start: "2026-10-01", end: "2026-10-03" };
 const transport = (fetcher: typeof fetch) => ({ fetch: fetcher, timeoutMs: 100, retryBaseMs: 1 });
 const collect = async (stream: AsyncIterable<string>) => {
   let result = "";
@@ -30,7 +31,9 @@ it("keeps all mock capabilities deterministic and selects mixed adapters", async
     await mockProviders.weather.current("Rome")
   );
   expect(await mockProviders.places.find("Rome")).toEqual(await mockProviders.places.find("Rome"));
-  expect(await mockProviders.events.find("Rome")).toEqual(await mockProviders.events.find("Rome"));
+  expect(await mockProviders.events.find("Rome", trip)).toEqual([
+    { name: "Live Music Night", date: trip.end },
+  ]);
   expect(await collect(mockProviders.llm.stream("Rome"))).toBe(
     await collect(mockProviders.llm.stream("Rome"))
   );
@@ -69,8 +72,17 @@ it("validates weather, places and events through injected HTTP transports", asyn
   ).toEqual([{ name: "City Museum", category: "attraction" }]);
   const ticketFetch = vi.fn(async (url: string) => {
     expect(url).toContain("apikey=local-key");
+    expect(url).toContain("startDateTime=2026-10-01T00%3A00%3A00Z");
+    expect(url).toContain("endDateTime=2026-10-03T23%3A59%3A59Z");
+    const at = (localDate: string) => ({
+      name: `Show ${localDate}`,
+      dates: { start: { localDate } },
+    });
+    // The vendor filters in UTC, so a neighboring local date can slip through; it is dropped.
     return json({
-      _embedded: { events: [{ name: "Concert", dates: { start: { localDate: "2026-10-02" } } }] },
+      _embedded: {
+        events: [{ ...at("2026-10-02"), name: "Concert" }, at("2026-09-30"), at("2026-10-04")],
+      },
     });
   }) as typeof fetch;
   expect(
@@ -78,7 +90,7 @@ it("validates weather, places and events through injected HTTP transports", asyn
       "https://ticket.test/events",
       "local-key",
       transport(ticketFetch)
-    ).find("Rome")
+    ).find("Rome", trip)
   ).toEqual([{ name: "Concert", date: "2026-10-02" }]);
   const malformed = createTicketmasterEvents(
     "https://ticket.test/events",
@@ -87,7 +99,7 @@ it("validates weather, places and events through injected HTTP transports", asyn
       json({ _embedded: { events: [{ name: "Bad", dates: { start: { localDate: "wrong" } } }] } })
     )
   );
-  await expect(malformed.find("Rome")).resolves.toEqual([]);
+  await expect(malformed.find("Rome", trip)).resolves.toEqual([]);
   await expect(
     createWttrWeather(
       "https://wttr.test",
@@ -111,12 +123,14 @@ it("filters invalid vendor items after validating collection envelopes", async (
     );
   const validEvent = { name: "E".repeat(121), dates: { start: { localDate: "2026-10-02" } } };
   const invalidEvent = { name: "TBA", dates: { start: { dateTBA: true } } };
-  expect(await event([invalidEvent, validEvent]).find("Rome")).toEqual([
+  expect(await event([invalidEvent, validEvent]).find("Rome", trip)).toEqual([
     { name: "E".repeat(120), date: "2026-10-02" },
   ]);
-  expect(await event([...Array(10).fill(invalidEvent), validEvent]).find("Rome")).toHaveLength(1);
-  expect(await event([invalidEvent]).find("Rome")).toEqual([]);
-  await expect(event({ bad: true }).find("Rome")).rejects.toMatchObject({
+  expect(
+    await event([...Array(10).fill(invalidEvent), validEvent]).find("Rome", trip)
+  ).toHaveLength(1);
+  expect(await event([invalidEvent]).find("Rome", trip)).toEqual([]);
+  await expect(event({ bad: true }).find("Rome", trip)).rejects.toMatchObject({
     code: "invalid_response",
   });
   const validPlace = { tags: { name: "P".repeat(121), tourism: "attraction" } };
@@ -417,7 +431,7 @@ it("fails a selected provider clearly instead of answering from a mock", async (
     const providers = selected(fetcher);
     for (const [capability, work] of [
       ["weather", providers.weather.current("Rome")],
-      ["events", providers.events.find("Rome")],
+      ["events", providers.events.find("Rome", trip)],
     ] as const) {
       const result = await outcome(work);
       // An events envelope with no events is valid, so a stray payload yields an empty list.
@@ -431,12 +445,15 @@ it("fails a selected provider clearly instead of answering from a mock", async (
     expect(fetcher).toHaveBeenCalled();
     // The planner leaves the failed sources out and reports them; no mock idea is substituted.
     const degraded: ProviderError[] = [];
-    const ideas = await gatherIdeas(selected(fetcher), "Rome", ["food"], undefined, (error) =>
+    const ideas = await gatherIdeas(selected(fetcher), "Rome", ["food"], trip, undefined, (error) =>
       degraded.push(error)
     );
     // Places fall back to the built-in catalog; the other failed sources are left out.
     const visits = (await catalogPlaces.find("Rome")).map((place) => `Visit ${place.name}`);
-    expect(ideas, name).toEqual(["Explore food in Rome", ...visits, "Walk around Rome"]);
+    expect(ideas, name).toEqual({
+      open: ["Explore food in Rome", ...visits, "Walk around Rome"],
+      dated: [],
+    });
     expect(degraded.map((error) => error.provider)).toContain("weather");
     expect(degraded.map((error) => error.provider)).not.toContain("places");
     if (name !== "invalid payload")
@@ -485,18 +502,24 @@ it("plans without failed enrichments and stops only on cancellation", async () =
     },
     "Lisbon",
     ["food"],
+    trip,
     undefined,
     (error) => degraded.push(`${error.provider}:${error.code}`)
   );
   expect(degraded.sort()).toEqual(["places:unavailable", "weather:timeout"]);
-  expect(ideas).toContain("Explore food in Lisbon");
-  expect(ideas).toContain("Walk around Lisbon");
+  expect(ideas.open).toContain("Explore food in Lisbon");
+  expect(ideas.open).toContain("Walk around Lisbon");
   await expect(
-    gatherIdeas({ ...mockProviders, places: { find: fail("cancelled") } }, "Lisbon", [])
+    gatherIdeas({ ...mockProviders, places: { find: fail("cancelled") } }, "Lisbon", [], trip)
   ).rejects.toMatchObject({ code: "cancelled" });
   const bug = new TypeError("adapter bug");
   await expect(
-    gatherIdeas({ ...mockProviders, places: { find: async () => Promise.reject(bug) } }, "L", [])
+    gatherIdeas(
+      { ...mockProviders, places: { find: async () => Promise.reject(bug) } },
+      "L",
+      [],
+      trip
+    )
   ).rejects.toBe(bug);
 });
 

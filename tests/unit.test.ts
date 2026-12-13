@@ -10,7 +10,7 @@ import { queryLimitRule } from "../src/graphql/limits.js";
 import { mockProviders } from "../src/providers/mock.js";
 import { createRestClient, type Trip } from "../src/rest/client.js";
 import { createTripLoader } from "../src/trips/loader.js";
-import { gatherIdeas, planDays, refineDays } from "../src/trips/planner.js";
+import { daysRange, gatherIdeas, planDays, refineDays, tripDates } from "../src/trips/planner.js";
 
 const ids = () => {
   let next = 0;
@@ -145,22 +145,30 @@ it("selects demo auth only in demo mode and never falls back from Cognito", asyn
 });
 
 it("plans deterministic days and keeps pinned activities when refining", async () => {
-  const ideas = await gatherIdeas(mockProviders, "Lisbon", ["food"]);
-  expect(ideas).toEqual(await gatherIdeas(mockProviders, "Lisbon", ["food"]));
-  expect(ideas[0]).toBe("Explore food in Lisbon");
+  const dates = tripDates("2026-10-30", 3);
+  expect(dates).toEqual({ start: "2026-10-30", end: "2026-11-01" });
+  const ideas = await gatherIdeas(mockProviders, "Lisbon", ["food"], dates);
+  expect(ideas).toEqual(await gatherIdeas(mockProviders, "Lisbon", ["food"], dates));
+  expect(ideas.open[0]).toBe("Explore food in Lisbon");
   const days = planDays(ideas, "2026-10-30", 3, "balanced", ids());
   expect(days.map((day) => day.date)).toEqual(["2026-10-30", "2026-10-31", "2026-11-01"]);
   for (const day of days) {
     expect(day.activities).toHaveLength(3);
     expect(new Set(day.activities.map((activity) => activity.title)).size).toBe(3);
   }
+  // The mock event is dated on the last day, so it appears there and nowhere else.
+  const withEvent = days.filter((day) =>
+    day.activities.some((activity) => activity.title === "Attend Live Music Night")
+  );
+  expect(withEvent.map((day) => day.date)).toEqual(["2026-11-01"]);
+  expect(daysRange(days)).toEqual(dates);
   const [day] = days;
   const kept = day?.activities[1];
   if (!day || !kept) throw new Error("Missing plan");
   const pinned = { ...kept, pinned: true };
   const refined = refineDays(
     [{ ...day, activities: [pinned] }],
-    ["Something new", pinned.title],
+    { open: ["Something new", pinned.title], dated: [] },
     "busy",
     ids()
   );
@@ -169,6 +177,24 @@ it("plans deterministic days and keeps pinned activities when refining", async (
     pinned.title,
     "Something new",
   ]);
+});
+
+it("places dated events on their own day and drops ones outside the trip", () => {
+  const ideas = {
+    open: ["Open A", "Open B", "Open C"],
+    dated: [
+      { date: "2026-10-02", title: "Attend Concert" },
+      { date: "2026-12-25", title: "Attend Elsewhere" },
+    ],
+  };
+  const days = planDays(ideas, "2026-10-01", 2, "relaxed", ids());
+  expect(days.map((day) => day.activities.map((activity) => activity.title))).toEqual([
+    ["Open A", "Open B"],
+    ["Attend Concert", "Open C"],
+  ]);
+  const refined = refineDays(days, ideas, "relaxed", ids());
+  expect(refined[1]?.activities[0]?.title).toBe("Attend Concert");
+  expect(JSON.stringify(refined)).not.toContain("Elsewhere");
 });
 
 it("bounds query depth and fragment-expanded cost", () => {

@@ -1,12 +1,20 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Principal } from "../auth/port.js";
-import type { PlanningProviders } from "../providers/port.js";
+import type { DateRange, PlanningProviders, ProviderError } from "../providers/port.js";
 import type { RestClient, Trip } from "../rest/client.js";
 import { InvalidInput, TripNotFound, Unauthenticated } from "./errors.js";
 import { createTripLoader, type TripLoader } from "./loader.js";
-import { degradable, gatherIdeas, planDays, refineDays, type DegradedHandler } from "./planner.js";
-import type { ProviderError } from "../providers/port.js";
+import {
+  daysRange,
+  degradable,
+  gatherIdeas,
+  planDays,
+  refineDays,
+  tripDates,
+  type DegradedHandler,
+  type Ideas,
+} from "./planner.js";
 import { observed } from "../otel/operations.js";
 
 const id = z.string().uuid();
@@ -99,16 +107,17 @@ export function createTripService({
   async function generatedIdeas(
     city: string,
     interests: readonly string[],
+    dates: DateRange,
     emit: (chunk: string) => void,
     generationSignal: AbortSignal
-  ) {
+  ): Promise<Ideas> {
     // Tell the planner's reader what was left out, in the same stream as its notes.
     const degraded = (error: ProviderError) => {
       onDegraded(error);
       const label = sourceLabels[error.provider ?? ""] ?? "A source";
       emit(`${label} unavailable; planning without it.\n`);
     };
-    const ideas = await gatherIdeas(providers, city, interests, generationSignal, degraded);
+    const ideas = await gatherIdeas(providers, city, interests, dates, generationSignal, degraded);
     const chunks: string[] = [];
     try {
       await observed("provider.llm", async () => {
@@ -127,7 +136,7 @@ export function createTripService({
       degraded(error);
     }
     const title = chunks.join("").trim().slice(0, 120);
-    return title ? [title, ...ideas] : ideas;
+    return title ? { ...ideas, open: [title, ...ideas.open] } : ideas;
   }
   return {
     trip: (tripId: string) => owned().load(parse(id, tripId)),
@@ -149,6 +158,7 @@ export function createTripService({
         providers,
         plan.city,
         plan.preferences.interests,
+        tripDates(plan.startDate, plan.dayCount),
         signal,
         onDegraded
       );
@@ -170,6 +180,7 @@ export function createTripService({
       const ideas = await generatedIdeas(
         plan.city,
         plan.preferences.interests,
+        tripDates(plan.startDate, plan.dayCount),
         emit,
         generationSignal
       );
@@ -181,7 +192,14 @@ export function createTripService({
       const change = parse(refineInput, input);
       const trip = await existing(change.tripId);
       const next = change.preferences ?? trip.preferences;
-      const ideas = await gatherIdeas(providers, trip.city, next.interests, signal, onDegraded);
+      const ideas = await gatherIdeas(
+        providers,
+        trip.city,
+        next.interests,
+        daysRange(trip.days),
+        signal,
+        onDegraded
+      );
       const days = refineDays(trip.days, ideas, next.pace, newId);
       return remember(await rest.update(trip.id, change.version, { preferences: next, days }));
     },
@@ -197,7 +215,13 @@ export function createTripService({
       generationSignal: AbortSignal,
       commit: () => void
     ) {
-      const ideas = await generatedIdeas(trip.city, next.interests, emit, generationSignal);
+      const ideas = await generatedIdeas(
+        trip.city,
+        next.interests,
+        daysRange(trip.days),
+        emit,
+        generationSignal
+      );
       commit();
       const days = refineDays(trip.days, ideas, next.pace, newId);
       return remember(await rest.update(trip.id, version, { preferences: next, days }));
