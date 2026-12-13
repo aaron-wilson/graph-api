@@ -50,12 +50,7 @@ export interface PlanningProviders {
 export class ProviderError extends Error {
   constructor(
     public readonly code:
-      | "timeout"
-      | "rate_limit"
-      | "unavailable"
-      | "invalid_response"
-      | "cancelled"
-      | "output_limit"
+      "timeout" | "rate_limit" | "unavailable" | "invalid_response" | "cancelled" | "output_limit"
   ) {
     super("Planning provider unavailable");
   }
